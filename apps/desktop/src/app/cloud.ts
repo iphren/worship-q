@@ -1494,6 +1494,10 @@ export class CloudController {
    * (Use this computer) or after the coordinator was lost (Carry on here; decision D18).
    */
   takeOver(): void {
+    // With no server to ask, as on the venue network with no internet, this computer
+    // carries on by itself; when the server or the other coordinator is reachable again,
+    // the older live state is kept (D14).
+    if (!this.relay?.open && this.link?.status.role === 'follower') return this.presentOffline();
     this.link?.claim();
   }
 
@@ -1873,26 +1877,34 @@ export class CloudController {
       const link = this.link;
       if (!link || this.relay?.open || this.lanTransport?.open || this.offlineCoordinator) return;
       if (link.status.role === 'coordinator') return;
-      this.offlineCoordinator = true;
-      const deviceId = this.state?.deviceId ?? '';
-      link.connected('lan');
-      link.receive({
-        type: 'ready',
-        workspaceId: this.state?.workspaceServerId ?? '',
-        deviceId,
-        coordinator: true,
-        coordinatorName: this.state?.deviceName ?? null,
-        coordinatorId: deviceId,
-        peers: [
-          {
-            deviceId,
-            name: this.state?.deviceName ?? '',
-            role: 'operator',
-            connectedAt: new Date().toISOString(),
-          },
-        ],
-      });
+      this.presentOffline();
     }, OFFLINE_COORDINATOR_MS);
+  }
+
+  /** Presents on its own without the server, and serves the venue network (D14, M5.8). */
+  private presentOffline(): void {
+    const link = this.link;
+    if (!link || this.offlineCoordinator || this.session.isViewer) return;
+    window.clearTimeout(this.offlineTimer);
+    this.offlineCoordinator = true;
+    const deviceId = this.state?.deviceId ?? '';
+    link.connected('lan');
+    link.receive({
+      type: 'ready',
+      workspaceId: this.state?.workspaceServerId ?? '',
+      deviceId,
+      coordinator: true,
+      coordinatorName: this.state?.deviceName ?? null,
+      coordinatorId: deviceId,
+      peers: [
+        {
+          deviceId,
+          name: this.state?.deviceName ?? '',
+          role: 'operator',
+          connectedAt: new Date().toISOString(),
+        },
+      ],
+    });
   }
 
   /** Dismisses the notice that another computer took over the presentation. */
