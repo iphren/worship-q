@@ -24,7 +24,7 @@ This writes `dist/`: the files in `public/`, and `j/index.html` with its script 
 
 The path is DNS → CloudFront → nginx, as for the [public server](../../docs/public-server-rollout.md), with its own distribution and origin name, because the public server's CloudFront behavior does not pass the viewer's host name.
 
-In the commands below, `<host>` is the server's SSH login and `<router root>` is the folder nginx serves the files from.
+In the commands below, `<router root>` is the folder nginx serves the files from.
 
 1. **Origin DNS.** Point `origin.app.worship-q.com` at the public server's host.
 2. **Origin secret.** Make a new long random value and keep it in the password manager.
@@ -33,17 +33,12 @@ In the commands below, `<host>` is the server's SSH login and `<router root>` is
    openssl rand -base64 36
    ```
 
-3. **Files.** From the repository root, build, then copy the contents of `dist/`, including the hidden `.well-known` folder. Add `--rsync-path="sudo rsync"` if `<router root>` needs root to write.
+3. **Files.** Make the folder nginx serves them from, `worship-q-router` beside the repository on the host (or set `WORSHIP_Q_ROUTER_ROOT` in `apps/server/.env` to another one). `scripts/update-server.sh public` builds the files in Docker and copies them there, including the hidden `.well-known` folder, on every update of the public server; it skips the router when the folder does not exist.
+
+   nginx must be able to read the files. The script makes them readable to other users; if the folder is inside a home folder, which recent Ubuntu makes `750`, also let nginx pass through the folders above it, then check:
 
    ```bash
-   pnpm --filter @worship-q/router build
-   rsync -av --delete apps/router/dist/ <host>:<router root>/
-   ```
-
-   nginx must be able to read the files. If `<router root>` is inside a home folder, which recent Ubuntu makes `750`, let nginx pass through the folders above it, then check:
-
-   ```bash
-   chmod o+x <each folder above router root> && chmod -R o+rX <router root>
+   chmod o+x <each folder above router root>
    sudo -u www-data test -r <router root>/j/index.html && echo ok || echo blocked
    ```
 

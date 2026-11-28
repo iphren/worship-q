@@ -4,6 +4,10 @@
 # It updates the server whose containers are on this host, running or stopped: the church
 # server or the public server. Name one to choose (and for a first deploy of the public
 # server):  scripts/update-server.sh public   or   scripts/update-server.sh church
+#
+# With the public server it also updates the link router's files (apps/router), when their
+# folder exists: worship-q-router beside the repository, or WORSHIP_Q_ROUTER_ROOT in
+# apps/server/.env.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -46,6 +50,33 @@ docker image prune -f >/dev/null
 # Every build leaves its steps in Docker's build cache, which nothing else clears. Keep a
 # day's worth, so a second update the same day stays quick.
 docker builder prune -f --filter until=24h >/dev/null
+
+# The link router (app.worship-q.com) is static files that nginx serves from a folder on the
+# public server's host. They are built in Docker, since the host may have no Node, then
+# copied over the old ones; files no longer built are removed. CloudFront caches nothing,
+# so they are live at once.
+if [[ "$mode" == public ]]; then
+  router_root=$(sed -n 's/^WORSHIP_Q_ROUTER_ROOT=//p' apps/server/.env 2>/dev/null || true)
+  router_root=${router_root:-$(dirname "$PWD")/worship-q-router}
+  if [[ -d "$router_root" ]]; then
+    echo "Updating the link router in $router_root."
+    router_build=$(mktemp -d)
+    trap 'rm -rf "$router_build"' EXIT
+    docker build -q -f apps/router/Dockerfile --output "type=local,dest=$router_build" . >/dev/null
+    # The page must carry its script inline, and both association files must be there.
+    if ! grep -q '<script type="module">' "$router_build/j/index.html" \
+      || [[ ! -f "$router_build/.well-known/apple-app-site-association" ]] \
+      || [[ ! -f "$router_build/.well-known/assetlinks.json" ]]; then
+      echo "The link router's build is incomplete; its files were left as they were." >&2
+      exit 1
+    fi
+    rsync -a --delete "$router_build/" "$router_root/"
+    # nginx reads them as another user.
+    chmod -R o+rX "$router_root"
+  else
+    echo "No link router folder at $router_root; skipping it."
+  fi
+fi
 
 # Lays out /api/v1/info. Fields it does not know are shown too, by their shape: switches as
 # ✓ or ✗, groups indented under their name, and byte counts under a nested "limits" key in MB.
