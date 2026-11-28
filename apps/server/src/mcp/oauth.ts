@@ -69,7 +69,9 @@ export function acceptableRedirect(value: string): boolean {
   if (url.hash || url.username || url.password) return false;
   if (url.protocol === 'https:') return url.hostname !== '';
   if (url.protocol === 'http:') {
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    // Not `[::1]`: a CSP source cannot name an IPv6 address, so the consent page could not
+    // let its form go on there, and the browser would stop at the redirect.
+    return ['localhost', '127.0.0.1'].includes(url.hostname);
   }
   return false;
 }
@@ -247,7 +249,8 @@ export class McpOAuth {
         if (bad !== undefined) {
           return reply.code(400).send({
             error: 'invalid_redirect_uri',
-            error_description: 'Redirect addresses must be https, or http to localhost',
+            error_description:
+              'Redirect addresses must be https, or http to localhost or 127.0.0.1',
           });
         }
         const grants = body.grant_types ?? ['authorization_code'];

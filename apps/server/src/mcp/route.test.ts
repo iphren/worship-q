@@ -277,6 +277,7 @@ describe('registration (RFC 7591)', () => {
       ['https://assistant.example.com/cb#frag'],
       ['not a url'],
       ['https://user:pw@assistant.example.com/cb'],
+      ['http://[::1]:3333/cb'],
     ]) {
       const response = await register({ redirect_uris: uris });
       expect(response.statusCode, JSON.stringify(uris)).toBe(400);
