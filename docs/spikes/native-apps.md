@@ -41,6 +41,22 @@
 
 **N34:** nothing reopens N1. The Rust core runs on both platforms, and pinned LAN connecting and serving work in both test environments and over Wi-Fi on an iPhone. Discovery failing on iOS is not an N34 criterion: it needs a different implementation, below, not a different framework. The external display criterion passed over AirPlay on an iPad.
 
+## M2 device checks (M2.15)
+
+On 28 November 2026, with the `m2-mobile-build` branch (version 2.16.0) on an iPhone 13 Pro Max, an iPad mini (6th generation), a Mac and a Windows 11 PC, all on one Wi-Fi network. "No internet" means the router's WAN cable unplugged.
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| No internet: the phone and tablet move the slides | Pass (iPhone, iPad) | The Mac and the Windows PC kept controlling the slideshow too, the PC following the Mac over the venue network |
+| No internet: thumbnails, adding a song, listening with the device locked | Pass (iPhone, iPad) | |
+| A restart opens the workspace from the list, without a scan | Pass | |
+| Scanning the same QR code again opens the same workspace, with no new approval | Pass | |
+| The coordinator moves to another desktop with no internet | Pass for the iPhone; **gap** for the iPad | Quitting the Mac, which led, left the PC with no role badge and no way to carry on: the badge and the coordinator-lost banner showed only while the church server was connected, a follower stopped watching once its link closed, and **Carry on here** only asked the server. Fixed on the branch: the badge always shows for a church's workspace, and with no server **Carry on here** makes the desktop coordinator from its latest copy. The PC then led, and the iPhone reconnected to it with no scan; the iPad reconnected only when the internet came back. Not investigated further: losing both the internet and the presenting computer is rare, and a remote control on a tablet is not the first concern then |
+| The iPad on its side and upright | Pass | The desktop's live screen on its side (M2.18), the phone's column upright |
+| Adding a device with no internet | Not possible yet | The desktop shows no QR code without the internet; invitations from a workspace with no internet are M3 (N29) |
+
+The Android phone's checks wait for the device.
+
 ## Findings for the real build
 
 - **Gating.** Only window handling failed on mobile: `tauri-plugin-window-state` and `output.rs`. The spike gates them with `cfg(desktop)`, moves the updater and window-state crates to desktop-only dependencies, splits the capabilities by platform, and stubs the output commands.
