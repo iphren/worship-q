@@ -11,5 +11,5 @@ export {
   type RemoteState,
 } from './connection';
 export { PhoneProvider, usePhone, type Phone } from './context';
-export { PhoneApp } from './PhoneApp';
+export { PhoneApp, useWideScreen } from './PhoneApp';
 export type { WorkspaceSource } from './source';

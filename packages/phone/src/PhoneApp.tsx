@@ -224,16 +224,23 @@ function subscribeWide(listener: () => void) {
 }
 
 /**
- * The live run sheet: on a big screen, a tablet on its side, a big tablet upright or a
- * computer's browser, as the desktop shows it (native apps M2.18); on a phone, its own
- * screens.
+ * Whether the screen is big enough for the desktop's live screen (native apps M2.18): a
+ * tablet on its side, a big tablet upright or a computer's browser. The app lays its own
+ * frame out by it too.
  */
-function Live({ view }: { view: RemoteView | null }) {
-  const wide = useSyncExternalStore(
+export function useWideScreen(): boolean {
+  return useSyncExternalStore(
     subscribeWide,
     () => wideMedia()?.matches ?? false,
     () => false,
   );
+}
+
+/**
+ * The live run sheet: on a big screen, as the desktop shows it; on a phone, its own screens.
+ */
+function Live({ view }: { view: RemoteView | null }) {
+  const wide = useWideScreen();
   if (!view) return <Message title={t('connect.connecting')} />;
   return wide ? <DeskLive view={view} /> : <PhoneLive view={view} />;
 }
