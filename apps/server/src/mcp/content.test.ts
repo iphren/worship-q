@@ -71,6 +71,8 @@ function setup() {
   const south = instance.createWorkspace('South').workspace;
   const central = instance.createWorkspace('Central').workspace;
   instance.setLibraryTypes(central.id, ['songs']);
+  // As once a computer joined each: assistants change only workspaces with content.
+  for (const w of [north, south, central]) instance.claimContent(w.id, crypto.randomUUID());
   instance.setChurchSetting('bibleVersions', ['NIVUK', 'CUNP-S', 'ESV']);
   const notified: string[] = [];
   const relay = {
@@ -988,6 +990,47 @@ describe('confirming the workspace and date (C10)', () => {
       },
     ]);
   }
+
+  it('asks which workspace when two the person reaches share a name', async () => {
+    const { instance, content, user, north } = setup();
+    const twin = instance.createWorkspace('North').workspace;
+    instance.mcp.updateUser(user.id, { allWorkspaces: false, workspaceIds: [north.id, twin.id] });
+    const refused = await refusal(() => content().workspace('north'));
+    expect(refused.code).toBe('workspace-required');
+    expect(refused.message).toContain(north.id);
+    expect(refused.detail.workspaces).toEqual([
+      { id: north.id, name: 'North' },
+      { id: twin.id, name: 'North' },
+    ]);
+    expect(content().workspace(twin.id).id).toBe(twin.id);
+  });
+
+  it('changes nothing in a workspace no computer has joined yet, but reads it', async () => {
+    const { instance, content, user, fake } = setup();
+    const fresh = instance.createWorkspace('New Hall').workspace;
+    instance.mcp.updateUser(user.id, { allWorkspaces: true, workspaceIds: [] });
+    const c = content();
+    expect(c.getRunSheet(fresh.id, '2026-11-29').exists).toBe(false);
+    expect(c.searchSongs(fresh.id, '').songs).toEqual([]);
+    for (const write of [
+      () => c.createSong(fresh.id, { title: 'T', lyrics: 'x' }),
+      () => c.addToRunSheet(fresh.id, '2026-11-29', [{ passage: 'John 3:16' }]),
+      () => c.copyRunSheetItems(fresh.id, '2026-11-22', '2026-11-29'),
+      () => c.removeRunSheetItems(fresh.id, '2026-11-29', ['x']),
+      () => c.moveRunSheetItem(fresh.id, '2026-11-29', 'x', 'start'),
+      () => c.updateSong(fresh.id, 'x', 1, { title: 'T' }),
+    ]) {
+      const refused = await refusal(write);
+      expect(refused.code).toBe('workspace-not-ready');
+      expect(refused.message).toMatch(/No computer has joined New Hall/);
+    }
+    // Nothing was fetched, stored, or given a content identifier.
+    expect(fake.fetched).toEqual([]);
+    expect(instance.getWorkspace(fresh.id)?.contentId).toBeNull();
+    expect(
+      instance.db.prepare('SELECT 1 FROM record WHERE workspace_id = ?').get(fresh.id),
+    ).toBeUndefined();
+  });
 
   it('asks for confirmation before adding to a date already past', async () => {
     const context = setup();

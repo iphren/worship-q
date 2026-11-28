@@ -68,6 +68,7 @@ export interface McpBible {
 
 export type McpErrorCode =
   | 'no-workspaces'
+  | 'workspace-not-ready'
   | 'workspace-required'
   | 'workspace-not-found'
   | 'invalid-date'
@@ -287,6 +288,13 @@ export class McpContent {
     if (byId) return byId;
     const byName = reachable.filter((w) => w.name.toLowerCase() === wanted.toLowerCase());
     if (byName.length === 1) return byName[0]!;
+    if (byName.length > 1) {
+      throw new McpToolError(
+        'workspace-required',
+        `Several workspaces are called “${wanted}”. Ask the person which one, then use its id: ${byName.map((w) => w.id).join(', ')}.`,
+        { workspaces: byName.map((w) => ({ id: w.id, name: w.name })) },
+      );
+    }
     throw new McpToolError(
       'workspace-not-found',
       `No workspace “${wanted}” that you can reach. Use list_workspaces to see yours.`,
@@ -675,8 +683,24 @@ export class McpContent {
   }
 
   /** Stores records as a desktop's push would, and tells the devices. */
+  /**
+   * A workspace no computer has joined yet has no content and no settings (timezone, meeting
+   * days): writing first would make its content without them, which the first computer to
+   * join would then take as the church's copy. So writes wait for a computer.
+   */
+  private writable(workspace: WorkspaceRow): WorkspaceRow {
+    if (!this.instance.getWorkspace(workspace.id)?.contentId) {
+      throw new McpToolError(
+        'workspace-not-ready',
+        `No computer has joined ${workspace.name} yet, so it cannot be changed here. Ask the person to connect a Worship Q computer to it first.`,
+      );
+    }
+    return workspace;
+  }
+
   private write(workspaceId: string, records: SyncRecord[]): void {
-    this.instance.claimContent(workspaceId, randomUUID());
+    const workspace = this.instance.getWorkspace(workspaceId);
+    if (workspace) this.writable(workspace);
     const { stored, central } = this.instance.push(
       workspaceId,
       `mcp:${this.user.id}`,
@@ -691,7 +715,7 @@ export class McpContent {
     workspaceRef: string | undefined,
     input: SongFieldsInput & { allowDuplicate?: boolean },
   ) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const fields = this.songFields(input, {});
     if (!input.allowDuplicate) {
       const same = this.exactMatches(workspace.id, fields.title);
@@ -743,7 +767,7 @@ export class McpContent {
     expectedRevision: number,
     input: SongFieldsInput,
   ) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const song = this.requireSong(workspace.id, songId);
     if (kindOf(song.data) !== 'song') {
       throw new McpToolError(
@@ -951,7 +975,7 @@ export class McpContent {
     after?: Position,
     confirmed?: boolean,
   ) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const day = requireDate(date);
     this.checkDate(workspace, day, confirmed);
     if (inputs.length === 0) throw new McpToolError('no-items', 'Give at least one item to add.');
@@ -1130,7 +1154,7 @@ export class McpContent {
     itemId: string,
     after: Position,
   ) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const day = requireDate(date);
     const current = this.runSheetRecord(workspace.id, day);
     const items = [...(current?.items ?? [])];
@@ -1154,7 +1178,7 @@ export class McpContent {
 
   /** Removes items from a run sheet; songs stay in the library. All or nothing. */
   removeRunSheetItems(workspaceRef: string | undefined, date: string, itemIds: string[]) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const day = requireDate(date);
     if (itemIds.length === 0)
       throw new McpToolError('no-items', 'Give at least one item to remove.');
@@ -1188,7 +1212,7 @@ export class McpContent {
     after?: Position,
     confirmed?: boolean,
   ) {
-    const workspace = this.workspace(workspaceRef);
+    const workspace = this.writable(this.workspace(workspaceRef));
     const from = requireDate(fromDate, 'fromDate');
     const to = requireDate(toDate, 'toDate');
     if (from === to) throw new McpToolError('same-date', 'Copy to another date.');
@@ -1213,7 +1237,8 @@ export class McpContent {
       const wanted = new Set(itemIds);
       picked = source.items.filter((item) => wanted.has(item.id));
     }
-    // A song since deleted everywhere is not copied: a desktop would not show it.
+    // A song no longer stored anywhere is not copied. One deleted from the library is, as
+    // the desktop's copy does: run sheets still present it.
     const copyable = picked.filter((item) => this.resolveAny(workspace.id, item.songId) !== null);
     const skipped = picked.length - copyable.length;
     if (copyable.length === 0) {

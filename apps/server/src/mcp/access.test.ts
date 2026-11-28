@@ -10,7 +10,10 @@ import {
   AccessError,
   AUTHORIZATION_TTL_MS,
   CLIENT_IDLE_MS,
+  ClientsFull,
+  CODE_TTL_MS,
   MAX_CLIENTS,
+  REFRESH_GRACE_MS,
   verifierMatches,
 } from './access';
 import { undoMcpMigration } from './migration.testing';
@@ -214,13 +217,64 @@ describe('clients', () => {
         authMethod: 'none',
       });
     }
-    time.advance(1000);
+    // Past the time a new registration's authorization may take.
+    time.advance(AUTHORIZATION_TTL_MS + CODE_TTL_MS + 1000);
     access.registerClient({
       name: 'one more',
       redirectUris: ['https://a.example/cb'],
       authMethod: 'none',
     });
     expect(access.getClient(first.client.id)).toBeNull();
+  });
+
+  const fill = (access: ReturnType<typeof setup>['access'], count: number) => {
+    for (let i = 0; i < count; i++) {
+      access.registerClient({
+        name: `filler ${i}`,
+        redirectUris: ['https://a.example/cb'],
+        authMethod: 'none',
+      });
+    }
+  };
+
+  it('never forget a client someone is connected through, however many register', () => {
+    const context = setup();
+    const { access, time } = context;
+    const { client, tokens } = connected(context);
+    // The table full: the connected client and the rest.
+    fill(access, MAX_CLIENTS - 1);
+    time.advance(AUTHORIZATION_TTL_MS + CODE_TTL_MS + 1000);
+    fill(access, 10);
+    expect(access.getClient(client.id)).not.toBeNull();
+    expect(typeof access.refresh(tokens.refreshToken, client.id)).toBe('object');
+  });
+
+  it('never forget a client in use for being idle, until its tokens end', () => {
+    const context = setup();
+    const { access, time } = context;
+    const { client, user } = connected(context);
+    // Its refresh token is live, though the client itself has not been used for long.
+    access['db']
+      .prepare('UPDATE oauth_client SET last_used_at = ? WHERE id = ?')
+      .run('2026-01-01T00:00:00.000Z', client.id);
+    fill(access, 1);
+    expect(access.getClient(client.id)).not.toBeNull();
+    access.revokeUserTokens(user.id);
+    time.advance(AUTHORIZATION_TTL_MS + CODE_TTL_MS + 1000);
+    fill(access, 1);
+    expect(access.getClient(client.id)).toBeNull();
+  });
+
+  it('refuse a registration when every client is in use or signing in', () => {
+    const { access } = setup();
+    fill(access, MAX_CLIENTS);
+    expect(() =>
+      access.registerClient({
+        name: 'late',
+        redirectUris: ['https://a.example/cb'],
+        authMethod: 'none',
+      }),
+    ).toThrow(ClientsFull);
   });
 
   it('with a secret, must send it', () => {
@@ -253,6 +307,52 @@ describe('tokens', () => {
     const { tokens } = connected(context);
     context.access.revokeToken(tokens.accessToken, 'another-client');
     expect(context.access.authenticate(tokens.accessToken)).not.toBeNull();
+  });
+
+  it('accept a refresh token again within moments of its replacement, as a retry', () => {
+    const context = setup();
+    const { access, time } = context;
+    const { client, tokens } = connected(context);
+    const first = access.refresh(tokens.refreshToken, client.id);
+    time.advance(REFRESH_GRACE_MS - 1000);
+    const retry = access.refresh(tokens.refreshToken, client.id);
+    if (typeof first === 'string' || typeof retry === 'string') throw new Error('refused');
+    // Both answers work, and the family carries on.
+    expect(access.authenticate(first.accessToken)).not.toBeNull();
+    expect(access.authenticate(retry.accessToken)).not.toBeNull();
+    expect(typeof access.refresh(retry.refreshToken, client.id)).toBe('object');
+  });
+
+  it('end the family when a replaced refresh token comes back after the grace period', () => {
+    const context = setup();
+    const { access, time } = context;
+    const { client, tokens } = connected(context);
+    const next = access.refresh(tokens.refreshToken, client.id);
+    if (typeof next === 'string') throw new Error(next);
+    time.advance(REFRESH_GRACE_MS + 1000);
+    expect(access.refresh(tokens.refreshToken, client.id)).toBe('invalid_grant');
+    expect(access.authenticate(next.accessToken)).toBeNull();
+    expect(access.refresh(next.refreshToken, client.id)).toBe('invalid_grant');
+  });
+
+  it('give no grace once the assistant was signed out', () => {
+    const context = setup();
+    const { access } = context;
+    const { client, tokens, user } = connected(context);
+    const next = access.refresh(tokens.refreshToken, client.id);
+    if (typeof next === 'string') throw new Error(next);
+    access.revokeUserTokens(user.id);
+    expect(access.refresh(tokens.refreshToken, client.id)).toBe('invalid_grant');
+  });
+
+  it('give no grace to a refresh token revoked by the assistant itself', () => {
+    const context = setup();
+    const { access } = context;
+    const { client, tokens } = connected(context);
+    const next = access.refresh(tokens.refreshToken, client.id);
+    if (typeof next === 'string') throw new Error(next);
+    access.revokeToken(next.refreshToken, client.id);
+    expect(access.refresh(tokens.refreshToken, client.id)).toBe('invalid_grant');
   });
 
   it('an access token revoked alone leaves the refresh token working', () => {

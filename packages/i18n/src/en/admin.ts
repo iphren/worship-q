@@ -138,7 +138,7 @@ export const admin = {
     'AI assistants cannot connect to this server right now: it was started with WORSHIP_Q_MCP=0. You can still choose who may connect once it is turned on.',
   'mcpUsers.addTitle': 'Add a person',
   'mcpUsers.addHint':
-    'Enter the e-mail address of their account with the church’s sign-in provider, and choose the workspaces their assistant may reach.',
+    'Enter the e-mail address of their account with the church’s sign-in provider, and choose the workspaces their assistant may reach. In a workspace that manages the Church Library, their assistant adds and edits the church’s songs, which every workspace sees.',
   'mcpUsers.workspaces': 'Workspaces',
   'mcpUsers.allWorkspaces': 'All workspaces, including new ones',
   'mcpUsers.noWorkspacesChosen':

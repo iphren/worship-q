@@ -1089,7 +1089,7 @@
     "listen.waiting": "Connected; the broadcast is waiting for its input",
     "managed.all": "the Church Library",
     "managed.some": "the Church Library's {types}",
-    "mcpUsers.addHint": "Enter the e-mail address of their account with the church’s sign-in provider, and choose the workspaces their assistant may reach.",
+    "mcpUsers.addHint": "Enter the e-mail address of their account with the church’s sign-in provider, and choose the workspaces their assistant may reach. In a workspace that manages the Church Library, their assistant adds and edits the church’s songs, which every workspace sees.",
     "mcpUsers.addTitle": "Add a person",
     "mcpUsers.allWorkspaces": "All workspaces, including new ones",
     "mcpUsers.connectHint": "In ChatGPT or Claude, add a custom connector (also called an app or MCP server) with this address, then sign in when asked:",

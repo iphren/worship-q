@@ -7,18 +7,25 @@
  * second registration. Because every assistant then signs in under this server's one client
  * at the provider, the person always confirms the connection on a consent page of ours.
  */
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Instance } from '../instance';
-import { RateLimiter } from '../limits';
+import { RateLimiter, takeAll } from '../limits';
 import type { OidcClaims, OidcClient } from '../oidc';
-import type { TokenAuthMethod } from './access';
+import { ClientsFull, type AuthorizationRow, type TokenAuthMethod } from './access';
 import { consentPage, messagePage, pageLanguage, type PageString } from './pages';
 
+/** The consent cookie's name begins so; each authorization has its own (see `consentCookieName`). */
 export const CONSENT_COOKIE = 'wq_mcp_consent';
 export const SCOPE = 'worship-q';
 /** Registrations from one address per hour; assistants register once per person at most. */
 export const REGISTRATIONS_PER_HOUR = 20;
+/**
+ * Registrations from everywhere per hour. On a church server `X-Forwarded-For` is trusted, so
+ * the per-address limit alone can be got round; this one cannot.
+ */
+export const REGISTRATIONS_PER_HOUR_TOTAL = 100;
 /** Token requests from one address per minute. */
 export const TOKENS_PER_MINUTE = 60;
 
@@ -29,6 +36,14 @@ export interface McpOAuthConfig {
   publicUrl: string;
   /** For the rate limits; Date.now by default. */
   clock?: () => number;
+}
+
+/**
+ * The consent cookie of one authorization, so two authorizations under way in one browser
+ * (two assistants, or one that retried) do not overwrite each other's.
+ */
+export function consentCookieName(authorizationId: string): string {
+  return `${CONSENT_COOKIE}_${createHash('sha256').update(authorizationId).digest('hex').slice(0, 16)}`;
 }
 
 /** The address assistants are given, which the tokens are for. */
@@ -83,10 +98,16 @@ function cookieValue(request: FastifyRequest, name: string): string {
 
 export class McpOAuth {
   private readonly registrations: RateLimiter;
+  private readonly allRegistrations: RateLimiter;
   private readonly tokens: RateLimiter;
 
   constructor(private readonly config: McpOAuthConfig) {
     this.registrations = new RateLimiter(REGISTRATIONS_PER_HOUR, 60 * 60 * 1000, config.clock);
+    this.allRegistrations = new RateLimiter(
+      REGISTRATIONS_PER_HOUR_TOTAL,
+      60 * 60 * 1000,
+      config.clock,
+    );
     this.tokens = new RateLimiter(TOKENS_PER_MINUTE, 60 * 1000, config.clock);
   }
 
@@ -98,14 +119,20 @@ export class McpOAuth {
     return resourceUrl(this.config.publicUrl);
   }
 
-  private html(reply: FastifyReply, status: number, body: string) {
+  /**
+   * Sends a page. `formTarget` is the origin a form on it may end up at: the consent form
+   * posts here and is redirected to the assistant, and CSP's `form-action` covers that
+   * redirect too, so without it the browser stops at the redirect.
+   */
+  private html(reply: FastifyReply, status: number, body: string, formTarget?: string) {
+    const formAction = formTarget ? `'self' ${formTarget}` : "'self'";
     reply
       .code(status)
       .header('cache-control', 'no-store')
       .header('x-frame-options', 'DENY')
       .header(
         'content-security-policy',
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+        `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; frame-ancestors 'none'`,
       )
       .header('referrer-policy', 'no-referrer')
       .type('text/html; charset=utf-8');
@@ -119,9 +146,24 @@ export class McpOAuth {
     title: PageString,
     message: PageString,
     values: Record<string, string> = {},
+    back?: { client: string; href: string },
   ) {
     const language = pageLanguage(request.headers['accept-language']);
-    return this.html(reply, status, messagePage(language, title, message, values));
+    return this.html(reply, status, messagePage(language, title, message, values, back));
+  }
+
+  /** Where the assistant hears that the person was refused, for a page's back link. */
+  private refusalLink(authorization: AuthorizationRow, description: string) {
+    const url = new URL(authorization.redirectUri);
+    url.searchParams.set('error', 'access_denied');
+    url.searchParams.set('error_description', description);
+    if (authorization.clientState !== null)
+      url.searchParams.set('state', authorization.clientState);
+    url.searchParams.set('iss', this.config.publicUrl);
+    return {
+      client: this.access.getClient(authorization.clientId)?.name ?? 'AI assistant',
+      href: url.toString(),
+    };
   }
 
   /** Sends the browser back to the assistant, with the authorization's state. */
@@ -185,7 +227,10 @@ export class McpOAuth {
 
       oauth.post('/oauth/register', async (request, reply) => {
         reply.header('cache-control', 'no-store');
-        const retryAfter = this.registrations.take(request.ip);
+        const retryAfter = takeAll([
+          { limiter: this.registrations, key: request.ip },
+          { limiter: this.allRegistrations, key: 'all' },
+        ]);
         if (retryAfter !== null) {
           reply.header('retry-after', String(retryAfter));
           return reply.code(429).send({ error: 'too_many_requests' });
@@ -222,11 +267,22 @@ export class McpOAuth {
         const authMethod: TokenAuthMethod =
           body.token_endpoint_auth_method ?? 'client_secret_basic';
         const name = (body.client_name ?? '').trim().slice(0, 100) || 'AI assistant';
-        const { client, secret } = this.access.registerClient({
-          name,
-          redirectUris: body.redirect_uris,
-          authMethod,
-        });
+        let registered;
+        try {
+          registered = this.access.registerClient({
+            name,
+            redirectUris: body.redirect_uris,
+            authMethod,
+          });
+        } catch (error) {
+          if (!(error instanceof ClientsFull)) throw error;
+          reply.header('retry-after', '3600');
+          return reply.code(503).send({
+            error: 'temporarily_unavailable',
+            error_description: 'No room for another client now; try again later',
+          });
+        }
+        const { client, secret } = registered;
         return reply.code(201).send({
           client_id: client.id,
           ...(secret ? { client_secret: secret, client_secret_expires_at: 0 } : {}),
@@ -294,10 +350,10 @@ export class McpOAuth {
         const consent = String(body.consent ?? '');
         // The form's secret must also be in this browser's cookie: only the browser that
         // signed in can answer.
-        if (!consent || cookieValue(request, CONSENT_COOKIE) !== consent) {
+        if (!consent || cookieValue(request, consentCookieName(authorizationId)) !== consent) {
           return this.message(request, reply, 400, 'failedTitle', 'failed');
         }
-        reply.header('set-cookie', this.consentCookie(request, '', 0));
+        reply.header('set-cookie', this.consentCookie(request, authorizationId, '', 0));
         const decided = this.access.decide(authorizationId, consent, body.decision === 'allow');
         if (!decided) return this.message(request, reply, 400, 'failedTitle', 'failed');
         const { authorization, code } = decided;
@@ -399,9 +455,14 @@ export class McpOAuth {
     return this.access.authenticateClient(id, secret)?.id ?? null;
   }
 
-  private consentCookie(request: FastifyRequest, value: string, maxAge: number): string {
+  private consentCookie(
+    request: FastifyRequest,
+    authorizationId: string,
+    value: string,
+    maxAge: number,
+  ): string {
     const secure = request.protocol === 'https' ? '; Secure' : '';
-    return `${CONSENT_COOKIE}=${encodeURIComponent(value)}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+    return `${consentCookieName(authorizationId)}=${encodeURIComponent(value)}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
   }
 
   /**
@@ -432,20 +493,31 @@ export class McpOAuth {
       return this.message(request, reply, 400, 'failedTitle', 'failed');
     }
     // An address the provider says is unverified proves nothing (D28).
+    // Refused: the page says why, and its link tells the assistant, which is waiting.
     if (!claims.email || claims.emailVerified === false) {
-      return this.message(request, reply, 403, 'failedTitle', 'noEmail');
+      this.access.endAuthorization(authorization.id);
+      const back = this.refusalLink(authorization, 'No verified e-mail address');
+      return this.message(request, reply, 403, 'failedTitle', 'noEmail', {}, back);
     }
     const user = this.access.signIn(claims.email, claims.subject, claims.name);
     if (!user) {
-      return this.message(request, reply, 403, 'notAllowedTitle', 'notAllowed', {
-        email: claims.email,
-      });
+      this.access.endAuthorization(authorization.id);
+      const back = this.refusalLink(authorization, 'Not allowed to connect an assistant');
+      return this.message(
+        request,
+        reply,
+        403,
+        'notAllowedTitle',
+        'notAllowed',
+        { email: claims.email },
+        back,
+      );
     }
     const consent = this.access.attachUser(authorization.id, user.id);
     if (!consent) return this.message(request, reply, 400, 'failedTitle', 'failed');
     const client = this.access.getClient(authorization.clientId);
     const names = new Map(this.config.instance.listWorkspaces().map((w) => [w.id, w.name]));
-    reply.header('set-cookie', this.consentCookie(request, consent, 15 * 60));
+    reply.header('set-cookie', this.consentCookie(request, authorization.id, consent, 15 * 60));
     return this.html(
       reply,
       200,
@@ -458,6 +530,7 @@ export class McpOAuth {
         authorizationId: authorization.id,
         consent,
       }),
+      new URL(authorization.redirectUri).origin,
     );
   }
 

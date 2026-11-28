@@ -303,7 +303,9 @@ const MIGRATIONS: string[][] = [
       mcp_user_id TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      revoked_at TEXT
+      revoked_at TEXT,
+      -- When a refresh token was replaced by its successor, for the grace period (C2).
+      rotated_at TEXT
     )`,
     `CREATE INDEX mcp_token_user ON mcp_token(mcp_user_id)`,
     `CREATE INDEX mcp_token_family ON mcp_token(family_id)`,

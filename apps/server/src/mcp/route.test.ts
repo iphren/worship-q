@@ -15,8 +15,14 @@ import { Instance } from '../instance';
 import { DEFAULT_PUBLIC } from '../public';
 import { OidcClient } from '../oidc';
 import { fakeIssuer } from '../oidc.test';
-import { ACCESS_TTL_MS, CODE_TTL_MS, REFRESH_TTL_MS } from './access';
-import { CONSENT_COOKIE, REGISTRATIONS_PER_HOUR } from './oauth';
+import {
+  ACCESS_TTL_MS,
+  CODE_TTL_MS,
+  MAX_CLIENTS,
+  REFRESH_GRACE_MS,
+  REFRESH_TTL_MS,
+} from './access';
+import { consentCookieName, REGISTRATIONS_PER_HOUR, REGISTRATIONS_PER_HOUR_TOTAL } from './oauth';
 
 const PUBLIC = 'https://worship.example.org';
 const REDIRECT = 'https://assistant.example.com/callback';
@@ -48,6 +54,8 @@ async function setup(
   const instance = new Instance(openDatabase(':memory:'), time.now);
   const north = instance.createWorkspace('North').workspace;
   const south = instance.createWorkspace('South').workspace;
+  // As once a computer joined each: assistants change only workspaces with content.
+  for (const w of [north, south]) instance.claimContent(w.id, randomBytes(8).toString('hex'));
   const { fetchImpl, issuer } = fakeIssuer(options.issuer);
   const oidc =
     options.oidc === false
@@ -280,6 +288,31 @@ describe('registration (RFC 7591)', () => {
     expect((await register({ redirect_uris: undefined })).statusCode).toBe(400);
   });
 
+  it('limits registrations from everywhere, whatever address a request claims', async () => {
+    const { app } = await setup();
+    const from = (i: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/oauth/register',
+        headers: { 'x-forwarded-for': `203.0.113.${i % 250}, 10.0.0.${i % 250}` },
+        payload: { redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' },
+      });
+    for (let i = 0; i < REGISTRATIONS_PER_HOUR_TOTAL; i++)
+      expect((await from(i)).statusCode).toBe(201);
+    expect((await from(REGISTRATIONS_PER_HOUR_TOTAL)).statusCode).toBe(429);
+  });
+
+  it('answers that it is busy when every client is in use or signing in', async () => {
+    const { instance, register } = await setup();
+    for (let i = 0; i < MAX_CLIENTS; i++) {
+      instance.mcp.registerClient({ name: `c${i}`, redirectUris: [REDIRECT], authMethod: 'none' });
+    }
+    const refused = await register();
+    expect(refused.statusCode).toBe(503);
+    expect(refused.json().error).toBe('temporarily_unavailable');
+    expect(refused.headers['retry-after']).toBeDefined();
+  });
+
   it('limits registrations from one address', async () => {
     const { register } = await setup();
     for (let i = 0; i < REGISTRATIONS_PER_HOUR; i++)
@@ -327,7 +360,11 @@ describe('authorization', () => {
     expect(step.page.body).not.toContain('South');
     expect(step.page.body).toContain('assistant.example.com');
     expect(step.page.headers['x-frame-options']).toBe('DENY');
-    expect(step.cookie).toMatch(new RegExp(`^${CONSENT_COOKIE}=`));
+    expect(step.cookie).toMatch(new RegExp(`^${consentCookieName(step.authorization)}=`));
+    // The page may send its form on to the assistant: CSP's form-action covers that redirect.
+    expect(step.page.headers['content-security-policy']).toContain(
+      "form-action 'self' https://assistant.example.com;",
+    );
     expect(String(step.page.headers['set-cookie'])).toMatch(/HttpOnly/);
   });
 
@@ -413,10 +450,71 @@ describe('authorization', () => {
     const step = await toConsent('sam@example.org', client.client_id, pkcePair().challenge);
     expect((await decide({ ...step, cookie: '' }, 'allow')).statusCode).toBe(400);
     expect(
-      (await decide({ ...step, consent: 'forged', cookie: `${CONSENT_COOKIE}=forged` }, 'allow'))
-        .statusCode,
+      (
+        await decide(
+          { ...step, consent: 'forged', cookie: `${consentCookieName(step.authorization)}=forged` },
+          'allow',
+        )
+      ).statusCode,
     ).toBe(400);
     expect((await decide({ ...step, authorization: 'other' }, 'allow')).statusCode).toBe(400);
+  });
+
+  it('lets the consent form reach an assistant on this computer', async () => {
+    const { app, instance, register, authorizeUrl } = await setup();
+    instance.mcp.addUser('sam@example.org', { allWorkspaces: true, workspaceIds: [] }, null);
+    const loopback = 'http://localhost:33418/callback';
+    const client = (await register({ redirect_uris: [loopback] })).json();
+    const start = await app.inject({
+      method: 'GET',
+      url: authorizeUrl(client.client_id, pkcePair().challenge, { redirect_uri: loopback }),
+    });
+    const provider = new URL(start.headers.location as string);
+    const page = await app.inject({
+      method: 'GET',
+      url: `/auth/callback?code=${encodeURIComponent(`sam@example.org:${provider.searchParams.get('nonce')}`)}&state=${provider.searchParams.get('state')}`,
+    });
+    expect(page.headers['content-security-policy']).toContain(
+      "form-action 'self' http://localhost:33418;",
+    );
+  });
+
+  it('lets two authorizations under way in one browser both finish', async () => {
+    const { instance, register, toConsent, decide } = await setup();
+    instance.mcp.addUser('sam@example.org', { allWorkspaces: true, workspaceIds: [] }, null);
+    const client = (await register()).json();
+    const first = await toConsent('sam@example.org', client.client_id, pkcePair().challenge);
+    const second = await toConsent('sam@example.org', client.client_id, pkcePair().challenge);
+    expect(first.cookie.split('=')[0]).not.toBe(second.cookie.split('=')[0]);
+    // The browser sends both cookies with each form.
+    const both = `${first.cookie}; ${second.cookie}`;
+    for (const step of [first, second]) {
+      const answer = await decide({ ...step, cookie: both }, 'allow');
+      expect(answer.statusCode).toBe(302);
+      expect(new URL(answer.headers.location as string).searchParams.get('code')).toBeTruthy();
+    }
+  });
+
+  it('gives a refused person a way back that tells the assistant', async () => {
+    const { instance, register, toConsent } = await setup();
+    const client = (await register()).json();
+    const step = await toConsent('nobody@example.org', client.client_id, pkcePair().challenge);
+    expect(step.page.statusCode).toBe(403);
+    expect(step.page.headers['content-security-policy']).toContain("form-action 'self';");
+    const href = /<a href="([^"]+)">/.exec(step.page.body)?.[1]?.replace(/&amp;/g, '&');
+    expect(href).toBeDefined();
+    const back = new URL(href!);
+    expect(back.origin + back.pathname).toBe(REDIRECT);
+    expect(back.searchParams.get('error')).toBe('access_denied');
+    expect(back.searchParams.get('state')).toBe('client-state');
+    expect(back.searchParams.get('iss')).toBe(PUBLIC);
+    expect(step.page.body).toContain('Back to <strong>Test Assistant</strong>');
+    // No consent form, and the authorization is over: it cannot be finished later.
+    expect(step.page.body).not.toContain('<form');
+    const rows = instance.db.prepare('SELECT id, used_at FROM mcp_authorization').all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.used_at).not.toBeNull();
+    expect(instance.mcp.pendingAuthorization(String(rows[0]!.id))).toBeNull();
   });
 
   it('never redirects to an address the client did not register', async () => {
@@ -523,7 +621,7 @@ describe('tokens', () => {
   });
 
   it('refreshes, replacing the refresh token; reusing an old one signs the assistant out', async () => {
-    const { exchange, grant, client, rpc } = await allowed();
+    const { exchange, grant, client, rpc, time } = await allowed();
     const first = (await exchange(grant)).json();
     const second = await exchange({
       grant_type: 'refresh_token',
@@ -534,7 +632,8 @@ describe('tokens', () => {
     const fresh = second.json();
     expect(fresh.refresh_token).not.toBe(first.refresh_token);
     expect((await rpc(fresh.access_token, 'tools/list')).statusCode).toBe(200);
-    // The first refresh token, used again: someone copied it.
+    // The first refresh token, used again well after it was replaced: someone copied it.
+    time.advance(REFRESH_GRACE_MS + 1000);
     const replay = await exchange({
       grant_type: 'refresh_token',
       refresh_token: first.refresh_token,

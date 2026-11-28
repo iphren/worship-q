@@ -29,6 +29,7 @@ const STRINGS = {
     notConfigured: 'Sign-in is not configured on this server.',
     deniedTitle: 'Not connected',
     denied: 'You did not allow the connection. You can close this page.',
+    back: 'Back to {client}',
   },
   'zh-Hans': {
     consentTitle: '连接 AI 助手',
@@ -51,6 +52,7 @@ const STRINGS = {
     notConfigured: '这台服务器未配置登录。',
     deniedTitle: '未连接',
     denied: '你没有允许这次连接。可以关闭此页面。',
+    back: '返回 {client}',
   },
   'zh-Hant': {
     consentTitle: '連接 AI 助手',
@@ -73,6 +75,7 @@ const STRINGS = {
     notConfigured: '這台伺服器未設定登入。',
     deniedTitle: '未連接',
     denied: '你沒有允許這次連接。可以關閉此頁面。',
+    back: '返回 {client}',
   },
 } satisfies Record<PageLanguage, Record<string, string>>;
 
@@ -134,14 +137,21 @@ button[value="allow"] { background: var(--accent); border-color: var(--accent); 
 </html>`;
 }
 
-/** A page that only says something. */
+/**
+ * A page that only says something. `back` links to the assistant with the refusal, so it
+ * stops waiting for an answer.
+ */
 export function messagePage(
   language: PageLanguage,
   title: PageString,
   message: PageString,
   values: Record<string, string> = {},
+  back?: { client: string; href: string },
 ): string {
-  return page(language, say(language, title), `<p>${say(language, message, values)}</p>`);
+  const link = back
+    ? `<p><a href="${escapeHtml(back.href)}">${say(language, 'back', { client: back.client })}</a></p>`
+    : '';
+  return page(language, say(language, title), `<p>${say(language, message, values)}</p>${link}`);
 }
 
 export function consentPage(

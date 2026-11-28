@@ -21,6 +21,11 @@ export const AUTHORIZATION_TTL_MS = 15 * 60 * 1000;
 export const CLIENT_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 /** Registered clients kept at most, so an anonymous registration endpoint cannot fill the disk. */
 export const MAX_CLIENTS = 500;
+/**
+ * A refresh token just replaced still works this long, so a client that retries after a lost
+ * answer, or two of its workers refreshing together, are not taken for a stolen token.
+ */
+export const REFRESH_GRACE_MS = 30 * 1000;
 
 export interface McpUserRow {
   id: string;
@@ -79,6 +84,9 @@ export class AccessError extends Error {
     super(message);
   }
 }
+
+/** Every registered client is in use or in the middle of signing in: none can make room. */
+export class ClientsFull extends Error {}
 
 /** Why a code exchange was refused, as OAuth names it. */
 export type GrantError = 'invalid_grant' | 'invalid_client';
@@ -266,18 +274,28 @@ export class McpAccess {
     secret: string | null;
   } {
     return transaction(this.db, () => {
+      // A client someone is connected through is never forgotten, nor one registered so
+      // recently that its authorization may still be under way: anyone may register, and
+      // registering must never sign anyone out.
+      const unprotected = `id NOT IN (SELECT client_id FROM mcp_token WHERE kind = 'refresh'
+        AND revoked_at IS NULL AND expires_at > ?) AND created_at < ?`;
+      const protectedSince = this.earlier(AUTHORIZATION_TTL_MS + CODE_TTL_MS);
       this.db
-        .prepare('DELETE FROM oauth_client WHERE coalesce(last_used_at, created_at) < ?')
-        .run(this.earlier(CLIENT_IDLE_MS));
-      const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM oauth_client').get()?.n);
-      if (count >= MAX_CLIENTS) {
+        .prepare(
+          `DELETE FROM oauth_client WHERE coalesce(last_used_at, created_at) < ? AND ${unprotected}`,
+        )
+        .run(this.earlier(CLIENT_IDLE_MS), this.now(), protectedSince);
+      const count = () =>
+        Number(this.db.prepare('SELECT COUNT(*) AS n FROM oauth_client').get()?.n);
+      if (count() >= MAX_CLIENTS) {
         // The longest unused goes first.
         this.db
           .prepare(
             `DELETE FROM oauth_client WHERE id IN (SELECT id FROM oauth_client
-             ORDER BY coalesce(last_used_at, created_at) LIMIT ?)`,
+             WHERE ${unprotected} ORDER BY coalesce(last_used_at, created_at) LIMIT ?)`,
           )
-          .run(count - MAX_CLIENTS + 1);
+          .run(this.now(), protectedSince, count() - MAX_CLIENTS + 1);
+        if (count() >= MAX_CLIENTS) throw new ClientsFull('No room for another client');
       }
       const id = randomUUID();
       const clientSecret = input.authMethod === 'none' ? null : secret();
@@ -496,21 +514,50 @@ export class McpAccess {
         .get(hash(refreshToken));
       if (!row) return 'invalid_grant';
       const family = text(row.family_id);
-      if (row.revoked_at != null) {
+      const now = this.now();
+      const replaced = row.revoked_at != null;
+      if (replaced && !this.inGrace(row, family)) {
         this.db
           .prepare('UPDATE mcp_token SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
-          .run(this.now(), family);
+          .run(now, family);
         return 'invalid_grant';
       }
       if (text(row.client_id) !== clientId) return 'invalid_grant';
-      if (text(row.expires_at) < this.now()) return 'invalid_grant';
+      if (text(row.expires_at) < now) return 'invalid_grant';
       const user = this.getUser(text(row.mcp_user_id));
       if (!user || user.removedAt) return 'invalid_grant';
-      this.db
-        .prepare('UPDATE mcp_token SET revoked_at = ? WHERE token_hash = ?')
-        .run(this.now(), hash(refreshToken));
+      if (!replaced) {
+        this.db
+          .prepare('UPDATE mcp_token SET revoked_at = ?, rotated_at = ? WHERE token_hash = ?')
+          .run(now, now, hash(refreshToken));
+      }
       return this.issue(user.id, clientId, family);
     });
+  }
+
+  /**
+   * Whether a refresh token used again is a retry rather than a replay: it was replaced by
+   * its successor moments ago and nothing else ended it, and its family still lives.
+   */
+  private inGrace(row: Record<string, SqlValue>, family: string): boolean {
+    const rotated = optional(row.rotated_at);
+    if (!rotated || text(row.revoked_at) !== rotated) return false;
+    if (rotated < this.earlier(REFRESH_GRACE_MS)) return false;
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM mcp_token WHERE family_id = ? AND kind = 'refresh'
+           AND revoked_at IS NULL AND expires_at > ?`,
+        )
+        .get(family, this.now()) !== undefined
+    );
+  }
+
+  /** Ends an authorization that will not reach consent, so it cannot be used later. */
+  endAuthorization(id: string): void {
+    this.db
+      .prepare('UPDATE mcp_authorization SET used_at = ? WHERE id = ? AND used_at IS NULL')
+      .run(this.now(), id);
   }
 
   /** Ends a token (RFC 7009); a refresh token ends its whole family. Unknown ones are ignored. */

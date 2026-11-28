@@ -134,7 +134,8 @@ export const admin: Record<keyof typeof en, string> = {
   'mcpUsers.disabled':
     'AI 助手现在无法连接到这台服务器：它以 WORSHIP_Q_MCP=0 启动。你仍可以先选好开启后谁可以连接。',
   'mcpUsers.addTitle': '添加成员',
-  'mcpUsers.addHint': '输入此人在教会登录服务中的账号电子邮件地址，并选择其助手可以访问的工作区。',
+  'mcpUsers.addHint':
+    '输入此人在教会登录服务中的账号电子邮件地址，并选择其助手可以访问的工作区。在管理教会资源库的工作区中，其助手添加和编辑的是教会的诗歌，所有工作区都会看到。',
   'mcpUsers.workspaces': '工作区',
   'mcpUsers.allWorkspaces': '所有工作区，包括新建的',
   'mcpUsers.noWorkspacesChosen': '未选择工作区：在你选择之前，其助手无法访问任何内容。',
