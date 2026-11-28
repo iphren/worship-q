@@ -7,3 +7,6 @@ apps/desktop/src-tauri/gen/schemas/
 apps/server/data/
 .env
 apps/server/data-public/
+
+# Local Claude Code settings
+.claude/
