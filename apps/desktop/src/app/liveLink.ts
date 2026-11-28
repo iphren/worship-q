@@ -367,7 +367,9 @@ export class LiveLink {
   /** The connection went away. Pending commands are kept and sent again on the next one. */
   disconnected(): void {
     this.update({ transport: null, peers: [] });
-    this.watch.announce(null, this.now());
+    // The coordinator stays in the watch, so it counts as lost only after the usual silence:
+    // a link that comes straight back says nothing, and one that stays down, as when the
+    // coordinator on the venue network quits with no internet, offers Carry on here (D18).
     this.followingId = null;
     this.deps.obs?.disconnected();
     this.deps.audio?.disconnected();
@@ -946,7 +948,10 @@ export class LiveLink {
   }
 
   private checkCoordinator(): void {
-    if (this.coordinator || this.stopped || !this.status_.transport) return;
+    if (this.coordinator || this.stopped) return;
+    // Also with no link at all: the coordinator falls silent then too (see `disconnected`).
+    // Before any coordinator was known there is nothing to lose.
+    if (!this.status_.transport && !this.status_.coordinatorId) return;
     const status = this.watch.status(this.now());
     const lost = status !== 'present';
     if (lost !== this.status_.coordinatorLost) this.update({ coordinatorLost: lost });

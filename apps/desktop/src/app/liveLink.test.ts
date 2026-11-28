@@ -768,6 +768,20 @@ describe('recovery (M4)', () => {
     expect(b.link.status.coordinatorLost).toBe(true);
   });
 
+  it('says the coordinator is lost once its link stays down past the silence, as when it quits on the venue network with no internet (D18)', async () => {
+    const { time, b } = await venue();
+    const tick = () => new Promise((done) => setTimeout(done, 1100));
+    // Its only link was to the coordinator, which quit: nothing will say so.
+    b.disconnect();
+    time.advance(10_000);
+    await tick();
+    // A link that comes back within the silence would have said nothing.
+    expect(b.link.status).toMatchObject({ role: 'follower', coordinatorLost: false });
+    time.advance(6_000);
+    await tick();
+    expect(b.link.status).toMatchObject({ role: 'follower', coordinatorLost: true });
+  });
+
   it('follows the relay’s latest word when the role moves on while taking over', async () => {
     const { time, dir, relay, backup, a, b } = await venue();
     const c = await desktop('Vestry', time, relay, dir, backup);

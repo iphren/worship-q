@@ -12,7 +12,7 @@ const DEMOTED_NOTICE_MS = 8000;
  */
 export function LiveBanners() {
   const { cloud, session } = useApp();
-  const { live, relay } = useCloud();
+  const { live, relay, state } = useCloud();
   const audio = useAudio();
   const demoted = live?.demoted ?? false;
   useEffect(() => {
@@ -29,7 +29,9 @@ export function LiveBanners() {
       </span>
     </div>
   );
-  if (!live || relay.kind !== 'connected') return hidden || null;
+  // A church's workspace says so also with no internet, when the computers on the venue
+  // network share the presentation and one of them quits.
+  if (!live || (relay.kind !== 'connected' && !state?.joinedAt)) return hidden || null;
   const lost = live.coordinatorLost && live.role !== 'coordinator';
   return (
     <>

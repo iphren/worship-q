@@ -1,0 +1,54 @@
+/*
+ * The phone screens' Tailwind setup, imported by each app's stylesheet after Tailwind.
+ *
+ * On its side, a phone is too short for the portrait column: the slides take the left and
+ * the controls a rail on the right (`land`, native apps M2.14). Upright, a phone and a small
+ * tablet keep the column. A screen at least 1000 by 600 points, a tablet on its side, a big
+ * tablet upright or a computer's browser, has the desktop's live screen instead (M2.18), so
+ * `land` leaves it alone. The width and height must match `WIDE` in PhoneApp.tsx.
+ */
+@source '.';
+@source '../../ui/src';
+
+@custom-variant land {
+  @media (orientation: landscape) and (max-width: 999.98px) {
+    @slot;
+  }
+  @media (orientation: landscape) and (max-height: 599.98px) {
+    @slot;
+  }
+}
+
+/* Briefly marks the item a run sheet tap scrolled to, as on the desktop. */
+.slides-flash {
+  animation: slides-flash 900ms ease-out;
+}
+
+@keyframes slides-flash {
+  from {
+    background-color: rgb(14 165 233 / 0.25);
+    box-shadow: inset 0 0 0 2px rgb(56 189 248 / 0.8);
+  }
+}
+
+/*
+ * Slides a bar a third as wide as its holder in from beyond the left edge and out beyond the
+ * right one over its animation duration, for the OBS monitor's next image. Starting and ending
+ * out of sight, it never seems to jump back.
+ */
+.monitor-refresh {
+  animation-name: monitor-refresh;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes monitor-refresh {
+  /* In its own widths: just beyond the left edge, then just beyond the right edge of a holder
+     three times as wide. */
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

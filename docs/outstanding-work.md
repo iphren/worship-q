@@ -18,14 +18,12 @@ Identifiers (G15, D33, U5, M6.1 …) are the source document's own.
 
 ### Phones (the phase 2 plan's "Phase 4")
 
-No phone app exists; a phone is a browser page served by the church server. The [native apps plan](native-apps-plan.md) and [discovery](native-apps-discovery.md) (22 November 2026) cover phones and tablets (operator and remote control modes) and the link router; an Apple TV app was looked at and dropped.
+The phone and tablet app's remote control (native apps M2) is built: it keeps each workspace's approval in the keychain and reopens it from its list without a scan (G16), and reaches the presenting computer on the venue network with no internet. The [native apps plan](native-apps-plan.md) and [discovery](native-apps-discovery.md) (22 November 2026) cover the rest; an Apple TV app was looked at and dropped.
 
 | Item | What is missing | Source |
 | --- | --- | --- |
-| G15 Link router | `app.worship-q.com` as the QR link domain, and an installed app opening from a camera scan. QR codes point straight at the church server. `apps/router` does not exist | Spec §2, criteria 11, 24 |
-| G16 Remembered rejoin | A **Connect to [workspace]** home screen. A phone's grant lives in that browser page only | Spec §4 |
+| G15 Link router | The desktop's QR codes still point straight at the church server. The router (`app.worship-q.com`, native apps M1) is live and the app opens from a scan of its links, but the desktop switches its QR codes to it only when the app is released | Spec §2, criteria 11, 24 |
 | G17 Phone app | **Present on this device** with swipe navigation while mirrored to a TV; a local-only workspace on a phone; choosing between workspaces, local presentation and remote control on one phone | Spec §3, §12, §16; criteria 10, 23, 33 |
-| Phones on the venue network | A phone has no LAN path and needs the internet to control slides: a phone browser will not accept the coordinator's self-signed certificate. Recorded as phase 2's one known exception; the phone app is what removes it. (Live audio does reach a phone directly on the LAN, by WebRTC.) | Phase 2 M5, [acceptance](acceptance/phase-2.md) |
 | G20 Cache readiness | A view of which songs, backgrounds and fonts are on this device for offline use | Spec §14 |
 | External display | A controller on the phone with clean lyrics on the TV, without mirroring | Spec §12 (later, platform-dependent) |
 
