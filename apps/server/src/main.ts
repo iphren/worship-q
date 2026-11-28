@@ -1,7 +1,7 @@
 /** Starts the church instance. Configured through environment variables; see the README. */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildServer } from './app';
+import { buildServer, proxyHopsFromEnv } from './app';
 import { Bible, bibleKeysFromEnv } from './bible';
 import { openDatabase } from './db';
 import { convertDeck, deckTools, deckToolsAvailable } from './decks/convert';
@@ -77,6 +77,7 @@ const { app, recordings, presentationLog } = await buildServer({
     ? publicMediaLimits(mediaLimitsFromEnv(process.env))
     : mediaLimitsFromEnv(process.env),
   public: publicMode,
+  proxyHops: proxyHopsFromEnv(process.env),
   bible,
   ice,
   relayHealth,

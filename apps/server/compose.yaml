@@ -7,6 +7,9 @@ services:
     restart: unless-stopped
     environment:
       WORSHIP_Q_NAME: ${WORSHIP_Q_NAME:-Worship Q}
+      # Proxies in front that add to X-Forwarded-For: 1 for the reverse proxy alone, 2 with
+      # CloudFront before it. Limits such as pairing requests count by the address before them.
+      WORSHIP_Q_PROXY_HOPS: ${WORSHIP_Q_PROXY_HOPS:-1}
       # Administrator sign-in (phase 3): the church's OpenID Connect provider, and this
       # server's public address. Without them the admin app is unavailable.
       WORSHIP_Q_OIDC_ISSUER: ${WORSHIP_Q_OIDC_ISSUER:-}

@@ -33,6 +33,7 @@ docker compose -f apps/server/compose.yaml up -d --build
 | --- | --- | --- |
 | `WORSHIP_Q_NAME` | `Worship Q` | 由 `/api/v1/info` 和 `/` 顯示；只是一個名稱 |
 | `WORSHIP_Q_PORT` | `8080` | 反向代理轉發到的 `127.0.0.1` 上的埠 |
+| `WORSHIP_Q_PROXY_HOPS` | `1` | 前面會追加 `X-Forwarded-For` 的代理數：反向代理；前面還有 CloudFront 時為 `2`。見 **反向代理和 CloudFront** |
 | `WORSHIP_Q_DATA` | `/data` | 資料庫、背景檔案、備份和即時狀態快照 |
 | `PORT` | `8080` | 容器內的埠 |
 | `WORSHIP_Q_REMOTE_DIR` | `/app/remote` | 構建好的手機頁面，在 `/remote/` 提供 |
@@ -66,6 +67,13 @@ docker compose -f apps/server/compose.yaml up -d --build
 - `/api/v1/coordinator`、`/api/v1/remote` 和 `/api/v1/output` 上的 WebSocket。
 - 原樣傳遞 `Authorization`、`x-worship-q-protocol` 和 `x-worship-q-admin` 請求頭，並且 `/auth/*`和 `/api/v1/admin/*` 的 Cookie 雙向傳遞。
 - 不快取 `/api/*` 或 `/auth/*`。
+- `X-Forwarded-For` 只追加，不取代。等待中的配對請求等限制按代理回報的地址計算，所以 nginx 需要：
+
+  ```nginx
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  ```
+
+  伺服器只信任最後 `WORSHIP_Q_PROXY_HOPS` 個條目（預設 1 個，即反向代理）。更早的條目是訪客自己寫的，會被忽略。
 - 用 `PUT` 和 `POST` 上傳大檔案（影片），請求體上限至少與上面最大的媒體上限一樣大（預設 200 MB）。nginx 預設只允許 1 MB；沒有下面的設定，每個更大的上傳都會以 413 錯誤失敗，電腦會報告為代理拒絕了檔案：
 
   ```nginx
@@ -82,6 +90,8 @@ docker compose -f apps/server/compose.yaml up -d --build
 - **Viewer protocol policy：** Redirect HTTP to HTTPS。
 
 CloudFront 不需要額外設定就能傳遞 WebSocket。它會關閉空閒連線，所以伺服器每 25 秒發一次 ping。
+
+代理前面有 CloudFront 時，**在 `.env` 中設定 `WORSHIP_Q_PROXY_HOPS=2`**：CloudFront 追加它看到的地址，nginx 再追加 CloudFront 的地址。預設值 1 適用於只有反向代理的情況。預設是 1，而不是像早期版本那樣「信任所有條目」，因為兩種錯誤的後果不同。設得太小，每支手機都會被算作 CloudFront 的地址，配對請求可能因過多而被拒絕；這會立刻顯現。設得太大，任何人都能自選地址，繞過限制；這永遠不會顯現。還要讓代理只能經由 CloudFront 存取：直接傳給代理的請求可以偽造伺服器當作 CloudFront 的那個條目。做法見 [公共伺服器指南](../public-server-deployment.md) 的 **In front of it** 一節。
 
 部署後，從外部檢查一次整條路徑（替換地址）：
 
