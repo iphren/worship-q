@@ -1,7 +1,7 @@
 /** Starts the church instance. Configured through environment variables; see the README. */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildServer } from './app';
+import { buildServer, proxyHopsFromEnv } from './app';
 import { Bible, bibleKeysFromEnv } from './bible';
 import { openDatabase } from './db';
 import { convertDeck, deckTools, deckToolsAvailable } from './decks/convert';
@@ -70,6 +70,8 @@ const { app, recordings, presentationLog } = await buildServer({
   oidc: oidcConfig ? new OidcClient(oidcConfig) : null,
   publicUrl: process.env.WORSHIP_Q_PUBLIC_URL?.replace(/\/+$/, ''),
   administrators: (process.env.WORSHIP_Q_ADMINS ?? '').split(',').filter((e) => e.trim()),
+  // AI assistants connect when sign-in is configured, unless turned off (MCP plan).
+  mcp: process.env.WORSHIP_Q_MCP !== '0',
   retentionDays,
   recordingDays,
   // A public server's limits are its own unless set (videos are never taken there).
@@ -77,6 +79,7 @@ const { app, recordings, presentationLog } = await buildServer({
     ? publicMediaLimits(mediaLimitsFromEnv(process.env))
     : mediaLimitsFromEnv(process.env),
   public: publicMode,
+  proxyHops: proxyHopsFromEnv(process.env),
   bible,
   ice,
   relayHealth,

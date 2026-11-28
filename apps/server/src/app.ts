@@ -59,6 +59,8 @@ import {
 } from '@worship-q/protocol';
 import { z } from 'zod';
 import { registerAdminRoutes } from './admin';
+import { registerMcpRoutes } from './mcp/route';
+import { resourceUrl } from './mcp/oauth';
 import { BibleError, versionInfo, type Bible } from './bible';
 import { DECK_EXTENSIONS, type ConvertedDeck } from './decks/convert';
 import { churchFilesDir, findFile, workspaceFilesDir } from './files';
@@ -128,6 +130,11 @@ export interface ServerConfig {
   publicUrl?: string;
   /** E-mail addresses made administrators at start, idempotently (D28). */
   administrators?: string[];
+  /**
+   * Whether AI assistants may connect at `/mcp` (MCP plan). On by default, but only ever
+   * when sign-in is configured, and never in public mode.
+   */
+  mcp?: boolean;
   /** Days a deleted item keeps its files (D34). */
   retentionDays?: number;
   /** Whether the retention sweep runs on a timer; off in tests. */
@@ -147,6 +154,29 @@ export interface ServerConfig {
    * church server need, refuses to be joined as a church server, and keeps nothing.
    */
   public?: PublicConfig | null;
+  /**
+   * Proxies in front of a church server that add to X-Forwarded-For; 1, the reverse proxy,
+   * unless set. See `proxyHopsFromEnv`. A public server uses its own `public.proxyHops`.
+   */
+  proxyHops?: number;
+}
+
+/**
+ * `WORSHIP_Q_PROXY_HOPS`: the proxies in front of a church server that add to
+ * X-Forwarded-For, the reverse proxy and a CDN if there is one before it. The address before
+ * them is the visitor's, and anything earlier the visitor wrote. Too few counts every visitor
+ * as the CDN, which shows at once; too many lets visitors choose their address, which does
+ * not. So the default is the reverse proxy alone. A value that is not a whole number of at
+ * least one stops the server, naming it.
+ */
+export function proxyHopsFromEnv(env: Record<string, string | undefined>): number {
+  const raw = env.WORSHIP_Q_PROXY_HOPS;
+  if (raw === undefined || raw === '') return 1;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`WORSHIP_Q_PROXY_HOPS must be a whole number of at least 1, not "${raw}"`);
+  }
+  return value;
 }
 
 const BACKGROUND_NAME = /^[A-Za-z0-9-]{1,80}\.(jpg|jpeg|png|mp4)$/i;
@@ -171,6 +201,7 @@ declare module 'fastify' {
 export async function buildServer(config: ServerConfig) {
   const { instance } = config;
   const publicMode = config.public ?? null;
+  const proxyHops = publicMode ? publicMode.proxyHops : (config.proxyHops ?? 1);
   // `app` is made below; the relay only warns once connections arrive, by when it exists.
   const relay = new Relay(instance, undefined, (message, detail) => app.log.warn(detail, message), {
     note: (message, detail) => app.log.info(detail, message),
@@ -260,10 +291,11 @@ export async function buildServer(config: ServerConfig) {
           ? { stream: config.logStream }
           : (config.logger ?? false),
     bodyLimit: 16 * 1024 * 1024,
-    // Behind a reverse proxy, and perhaps a CDN. A public server counts its limits by address,
-    // so it trusts only those hops: a client's own X-Forwarded-For never names who it is.
-    // `hop` counts from the connection itself, 0, back towards the visitor.
-    trustProxy: publicMode ? (_address: string, hop: number) => hop < publicMode.proxyHops : true,
+    // Behind a reverse proxy, and perhaps a CDN. Limits count by address (pairing on a church
+    // server, joins and more on a public one), so only those hops are trusted: a client's own
+    // X-Forwarded-For never names who it is. `hop` counts from the connection itself, 0, back
+    // towards the visitor.
+    trustProxy: (_address: string, hop: number) => hop < proxyHops,
   });
   // New files of a type the workspace manages in the Church Library are the church's.
   const uploadDir = (workspaceId: string, type: LibraryType) =>
@@ -454,7 +486,15 @@ export async function buildServer(config: ServerConfig) {
     origin: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     // The install header goes to the public server only (S2); allowed everywhere, as harmless.
-    allowedHeaders: ['authorization', 'content-type', PROTOCOL_HEADER, INSTALL_HEADER],
+    // MCP clients in a browser send their protocol version, and read why a token failed.
+    allowedHeaders: [
+      'authorization',
+      'content-type',
+      PROTOCOL_HEADER,
+      INSTALL_HEADER,
+      'mcp-protocol-version',
+    ],
+    exposedHeaders: ['www-authenticate'],
     maxAge: 600,
   });
   await app.register(websocket, { options: { maxPayload: 4 * 1024 * 1024 } });
@@ -1370,8 +1410,22 @@ export async function buildServer(config: ServerConfig) {
       });
     }
   }
+  // AI assistants (MCP plan): only with sign-in, which is how people prove who they are.
+  const mcpOAuth =
+    config.oidc && config.mcp !== false && !publicMode
+      ? await registerMcpRoutes(app, {
+          instance,
+          relay,
+          bible: config.bible ?? null,
+          oidc: config.oidc,
+          publicUrl: config.oidc.config.publicUrl,
+          name: config.name,
+        })
+      : null;
   await registerAdminRoutes(app, {
     instance,
+    mcpOAuth,
+    mcpUrl: mcpOAuth && config.oidc ? resourceUrl(config.oidc.config.publicUrl) : null,
     relay,
     obsReports,
     audioReports,

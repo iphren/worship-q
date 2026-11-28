@@ -17,10 +17,10 @@ import {
   type ServerInfo,
 } from '@worship-q/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildServer } from './app';
+import { buildServer, proxyHopsFromEnv } from './app';
 import { openDatabase } from './db';
 import type { ConvertedDeck } from './decks/convert';
-import { Instance } from './instance';
+import { Instance, PAIRING_MAX_PENDING_PER_ADDRESS } from './instance';
 import { RateLimiter, takeAll } from './limits';
 import {
   checkDataKind,
@@ -58,6 +58,7 @@ async function setup(
     public?: Partial<PublicConfig> | false;
     convert?: typeof fakeConvert;
     logs?: string[];
+    proxyHops?: number;
   } = {},
 ) {
   const dataDir = mkdtempSync(join(tmpdir(), 'worship-q-public-'));
@@ -69,6 +70,7 @@ async function setup(
     dataDir,
     name: 'Worship Q public',
     public: publicConfig,
+    proxyHops: options.proxyHops,
     sweep: false,
     convertDeck: (source, outDir) => (options.convert ?? fakeConvert)(source, outDir),
     ...(options.logs && {
@@ -699,5 +701,43 @@ describe('joining a church with media made on the public server (M8)', () => {
   it('refuses a name that is no file of a workspace', async () => {
     const { put } = await church();
     expect((await put('deck-original.exe', Buffer.from('x'))).statusCode).toBe(400);
+  });
+});
+
+describe('a church server behind proxies', () => {
+  it('reads WORSHIP_Q_PROXY_HOPS, 1 unless set', () => {
+    expect(proxyHopsFromEnv({})).toBe(1);
+    expect(proxyHopsFromEnv({ WORSHIP_Q_PROXY_HOPS: '' })).toBe(1);
+    expect(proxyHopsFromEnv({ WORSHIP_Q_PROXY_HOPS: '2' })).toBe(2);
+    for (const raw of ['0', 'x', '1.5', '-1']) {
+      expect(() => proxyHopsFromEnv({ WORSHIP_Q_PROXY_HOPS: raw })).toThrow(/WORSHIP_Q_PROXY_HOPS/);
+    }
+  });
+
+  const pairAs = (app: Awaited<ReturnType<typeof setup>>['app'], forwardedFor: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/pair',
+      payload: { protocolVersion: PROTOCOL_VERSION, deviceName: 'Laptop' },
+      remoteAddress: '127.0.0.1',
+      headers: { 'x-forwarded-for': forwardedFor },
+    });
+
+  it('counts pairing requests by the address nginx saw, whatever the visitor wrote before it', async () => {
+    const { app } = await setup({ public: false });
+    for (let i = 0; i < PAIRING_MAX_PENDING_PER_ADDRESS; i++) {
+      expect((await pairAs(app, `192.0.2.${i}, 198.51.100.7`)).statusCode).toBe(200);
+    }
+    expect((await pairAs(app, '192.0.2.99, 198.51.100.7')).statusCode).toBe(429);
+    // Another visitor may still ask.
+    expect((await pairAs(app, '192.0.2.99, 198.51.100.8')).statusCode).toBe(200);
+  });
+
+  it('counts the address CloudFront saw when told of it as a second hop', async () => {
+    const { app } = await setup({ public: false, proxyHops: 2 });
+    for (let i = 0; i < PAIRING_MAX_PENDING_PER_ADDRESS; i++) {
+      expect((await pairAs(app, `192.0.2.${i}, 198.51.100.7, 130.176.0.1`)).statusCode).toBe(200);
+    }
+    expect((await pairAs(app, '192.0.2.99, 198.51.100.7, 130.176.0.1')).statusCode).toBe(429);
   });
 });
