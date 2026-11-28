@@ -52,6 +52,7 @@ proxy at it. TLS is expected in front of it: phones and desktops must reach it o
 | --- | --- | --- |
 | `WORSHIP_Q_NAME` | `Worship Q` | Shown by `/api/v1/info` and `/`; only a label |
 | `WORSHIP_Q_PORT` | `8080` | Port on `127.0.0.1` the reverse proxy forwards to |
+| `WORSHIP_Q_PROXY_HOPS` | `1` | Proxies in front that add to `X-Forwarded-For`: the reverse proxy; `2` with CloudFront before it. See **Reverse proxy and CloudFront** |
 | `WORSHIP_Q_DATA` | `/data` | Database, background files, backups and live-state snapshots |
 | `PORT` | `8080` | Port inside the container |
 | `WORSHIP_Q_REMOTE_DIR` | `/app/remote` | The built phone page, served at `/remote/` |
@@ -91,6 +92,15 @@ The server needs, end to end:
 - No caching of `/api/*` or `/auth/*`.
 - For AI assistants: `/mcp`, `/oauth/*` and `/.well-known/oauth-*` passed through uncached,
   with the `Authorization` header, and the `WWW-Authenticate` response header kept.
+- `X-Forwarded-For` added to, never replaced. Limits such as waiting pairing requests and AI
+  assistant sign-ins count by the address the proxies report, so nginx needs:
+
+  ```nginx
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  ```
+
+  The server trusts only the last `WORSHIP_Q_PROXY_HOPS` entries (1, the reverse proxy, by
+  default). Anything earlier was written by the visitor and is ignored.
 - Uploads of large files (videos) with `PUT` and `POST`, with a request body limit at least
   as large as the largest media limit above (200 MB by default). nginx allows only 1 MB
   unless told otherwise; without the setting below, every larger upload fails with a 413
@@ -114,6 +124,15 @@ For CloudFront in front of the proxy, use one behavior for everything:
 
 CloudFront passes WebSockets through without extra settings. It closes idle connections,
 so the server pings every 25 seconds.
+
+**Set `WORSHIP_Q_PROXY_HOPS=2`** in `.env` with CloudFront in front of the proxy: CloudFront
+adds the address it saw, and nginx adds CloudFront's. The default, 1, is for the reverse proxy
+alone. It is 1, not "trust every entry" as earlier versions did, because the two mistakes are
+not alike. Too low counts every phone as a CloudFront address, so pairing requests can be
+refused as too many; that shows at once. Too high lets anyone choose their own address and
+get past the limits; that never shows. Keep the proxy reachable only through CloudFront, too:
+a request sent straight to it can fake the entry the server takes for CloudFront's. **In
+front of it** in the [public server guide](public-server-deployment.md) shows how.
 
 Check the whole path from outside once deployed (replace the address):
 

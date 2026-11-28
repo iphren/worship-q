@@ -154,6 +154,29 @@ export interface ServerConfig {
    * church server need, refuses to be joined as a church server, and keeps nothing.
    */
   public?: PublicConfig | null;
+  /**
+   * Proxies in front of a church server that add to X-Forwarded-For; 1, the reverse proxy,
+   * unless set. See `proxyHopsFromEnv`. A public server uses its own `public.proxyHops`.
+   */
+  proxyHops?: number;
+}
+
+/**
+ * `WORSHIP_Q_PROXY_HOPS`: the proxies in front of a church server that add to
+ * X-Forwarded-For, the reverse proxy and a CDN if there is one before it. The address before
+ * them is the visitor's, and anything earlier the visitor wrote. Too few counts every visitor
+ * as the CDN, which shows at once; too many lets visitors choose their address, which does
+ * not. So the default is the reverse proxy alone. A value that is not a whole number of at
+ * least one stops the server, naming it.
+ */
+export function proxyHopsFromEnv(env: Record<string, string | undefined>): number {
+  const raw = env.WORSHIP_Q_PROXY_HOPS;
+  if (raw === undefined || raw === '') return 1;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`WORSHIP_Q_PROXY_HOPS must be a whole number of at least 1, not "${raw}"`);
+  }
+  return value;
 }
 
 const BACKGROUND_NAME = /^[A-Za-z0-9-]{1,80}\.(jpg|jpeg|png|mp4)$/i;
@@ -178,6 +201,7 @@ declare module 'fastify' {
 export async function buildServer(config: ServerConfig) {
   const { instance } = config;
   const publicMode = config.public ?? null;
+  const proxyHops = publicMode ? publicMode.proxyHops : (config.proxyHops ?? 1);
   // `app` is made below; the relay only warns once connections arrive, by when it exists.
   const relay = new Relay(instance, undefined, (message, detail) => app.log.warn(detail, message), {
     note: (message, detail) => app.log.info(detail, message),
@@ -267,10 +291,11 @@ export async function buildServer(config: ServerConfig) {
           ? { stream: config.logStream }
           : (config.logger ?? false),
     bodyLimit: 16 * 1024 * 1024,
-    // Behind a reverse proxy, and perhaps a CDN. A public server counts its limits by address,
-    // so it trusts only those hops: a client's own X-Forwarded-For never names who it is.
-    // `hop` counts from the connection itself, 0, back towards the visitor.
-    trustProxy: publicMode ? (_address: string, hop: number) => hop < publicMode.proxyHops : true,
+    // Behind a reverse proxy, and perhaps a CDN. Limits count by address (pairing on a church
+    // server, joins and more on a public one), so only those hops are trusted: a client's own
+    // X-Forwarded-For never names who it is. `hop` counts from the connection itself, 0, back
+    // towards the visitor.
+    trustProxy: (_address: string, hop: number) => hop < proxyHops,
   });
   // New files of a type the workspace manages in the Church Library are the church's.
   const uploadDir = (workspaceId: string, type: LibraryType) =>
