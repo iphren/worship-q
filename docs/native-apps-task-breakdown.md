@@ -1,7 +1,7 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. Later milestones are broken down next.
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 broken down** (§4, 28 November 2026); later milestones are broken down when M3 is done.
 **Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11).
 
 ## 1. How to read this
@@ -112,3 +112,51 @@ These follow from the plan and the spike. Those marked **P** were proposed here 
 M2.1 → M2.2, M2.3, M2.4 in parallel. M2.5 and M2.6 can start at once, beside the build work, because they change only TypeScript. M2.7 needs both lines. M2.8 and M2.9 are independent of the app and can land on their own. Then M2.10 → M2.11 → M2.12 → M2.13, M2.14, M2.16, M2.17, M2.18, and M2.15 last.
 
 Each task, or a few small ones together, is a pull request. The desktop and the phone page keep working after every one.
+
+## 4. M3 — Desktop: venue network in local mode (M)
+
+**Done when (from the plan):** M2's checks pass against a computer with no church server, a computer with no internet invites a phone with the app, and after the public server forgets the workspace, a scan reopens the same list entry with no new approval. A Windows computer first allowed on a Public network, then moved to a Private one, shows the warning, and after the button a phone connects to it.
+
+### Where things stand
+
+1. **A local workspace's phones come only through the public server.** Its live link starts only once it has joined the public server (`startPublic` in `cloud.ts`), which needs the internet, and it runs without the LAN: `startPublic` clears the LAN status and `wireLive` makes no `LanHost` for a public workspace. A local workspace with no internet has no live link and no phones.
+2. **Its identifiers come from the public server.** The workspace's server identifier and the computer's device identifier are both given by the public server, and both are new after it forgets the workspace (S4, 90 days unseen). The workspace record's own identifier is random and made on the computer when the workspace is created (`ensureWorkspace`), so existing local workspaces already have one that never changes.
+3. **The QR code needs the relay.** The Remote control dialog shows "offline" unless the relay is connected, and `remoteLink` needs a server and a server identifier. The invitation format already has `l` for the permanent identifier (M1), and the app reads it and matches list entries by it (M2.12).
+4. **The coordinator checks invitations and grants itself** (`RemoteHost`), so approving a phone needs no server once the phone can reach the coordinator. A church workspace's grants reach the server with the live backup (D25).
+5. **The app looks for a local workspace by its public-server identifier.** `RemoteWorkspace.tsx` browses with `entry.workspace`, and a new invitation for a known local workspace updates the entry without the fingerprint check N22 asks for.
+6. **Nothing checks the Windows firewall.** The spike's finding stands: Windows' first-run prompt allows the app only on the network type it is on then.
+
+### Decisions for M3 (proposed)
+
+- **P: The permanent identifier is the workspace record's own identifier** (N22), not a new column. Existing local workspaces need no migration. A workspace that joins a church stops being local, and its invitations stop carrying `l`.
+- **P: A local workspace has its own device identifier for the venue network,** made once on the computer and kept with the workspace's settings, so the LAN does not depend on the public server's.
+- **P: An invitation from a local workspace with no internet is always a router link** (`l`, `i`, `f`, `a`, `p`), even while the desktop's router links are switched off (N15): there is no server to link to. Until the app is released only the in-app scanner reads it, and the spike showed a camera scan opens the installed app with no internet.
+- **P: A church workspace with no internet keeps its direct link** with the LAN hints while router links are off. A phone's browser cannot use it with no internet, so the dialog says to scan it with the Worship Q app.
+
+### The desktop
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M3.1 | **Local identity.** The permanent identifier (the workspace record's) and a device identifier made on the computer for a local workspace; both survive the public server forgetting the workspace. Unit tests. | S | — |
+| M3.2 | **The venue network for a local workspace.** The live link starts at launch for a local workspace, with or without the internet: this computer coordinates, a `LanHost` serves the venue network, and mDNS advertises the permanent identifier. The public server's relay joins when it is reachable, as today, and phones then come both ways. Grants are checked on the computer; thumbnails go from it, as for every public-server phone. The view's device list (N30) names this computer. Unit tests on the start-up decisions. | M | M3.1 |
+| M3.3 | **Invitations with no internet** (N29). `remoteLink` gives: a church workspace, `s`, `w`, `i` and the LAN hints whenever known; a local workspace online, all of them with `l`; a local workspace with no internet, `l`, `i`, `f`, `a`, `p` as a router link. The Remote control dialog shows the QR code whenever this computer serves the venue network, also with no relay, and says when only the app can use it. Approving works with no server; a grant made offline reaches the church server when it is back (D25). Unit tests on the three link shapes and on what the dialog shows. In English, Simplified and Traditional Chinese. | M | M3.1, M3.2 |
+| M3.4 | **The Windows firewall.** On Windows, the desktop checks without administrator rights whether an inbound rule covers it for the current network type. If not, Settings and the Remote control dialog say so, with a button that allows it on Private and Public networks through one administrator prompt. The LAN listener restarts after that and when the network changes, as a rule applies only to a socket that starts listening after it. Rust tests for reading the rules; the prompt is checked by hand. In English, Simplified and Traditional Chinese. | M | — |
+| M3.5 | **Reaching a computer found on the venue network.** Following desktops try every advertised address of a coordinator at once and keep the first that answers with the right fingerprint, as the app does; entries with the same device (`dev` in TXT) are merged, so a renamed advertisement is not listed twice. When a computer is found but cannot be reached, the desktop and the app say so and name the firewall as a likely cause. Unit tests on choosing and merging. | S | M3.4 |
+
+### The app
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M3.6 | **A local workspace on the venue network.** The app looks for a local workspace by its permanent identifier and keeps the public server's only as a relay address. A new invitation for a known local workspace updates its entry and sends no request only if its fingerprint matches one the app trusts for it; otherwise it asks for approval (N22). Unit tests. | S | M3.2 |
+
+### Checks
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M3.7 | **The "done when" on devices**, recorded in the spike results, on an iPhone and an iPad with a Mac and the Windows PC: M2's checks against a local workspace, one that has used the public server and one that never has; a church workspace and a local workspace inviting a phone with no internet; the public server forgetting the workspace (a test server with a short expiry), then a scan reopening the same entry with no request; the Windows PC first allowed on a Public network, moved to a Private one, showing the warning, and after the button a phone connecting. The Android phone's checks when it arrives. | S | all |
+
+### Order
+
+M3.1 → M3.2 → M3.3 and M3.6. M3.4 can start at once, beside them, as it is Windows and Rust only; M3.5 follows it. M3.7 last.
+
+Each task, or a few small ones together, is a pull request. The desktop, the phone page and the app keep working after every one.
