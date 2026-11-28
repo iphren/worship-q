@@ -17,8 +17,16 @@ import {
   type RemoteSongResult,
   type RemoteView,
 } from '@worship-q/protocol';
-import { ControlIcon, ItemBadgeMark, Marquee } from '@worship-q/ui';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ControlIcon, ItemBadgeMark, ItemIcon, Marquee } from '@worship-q/ui';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { PassageColumns, PhoneBible } from './Bible';
 import { phoneDelayText, phoneListenText } from './audio';
 import { usePhone } from './context';
@@ -200,7 +208,37 @@ function NameForm() {
   );
 }
 
+/** A screen at least this big gets the desktop's live screen; `land` in theme.css leaves it. */
+const WIDE = '(min-width: 1000px) and (min-height: 600px)';
+let wideQuery: MediaQueryList | null | undefined;
+function wideMedia(): MediaQueryList | null {
+  if (wideQuery === undefined) {
+    wideQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(WIDE) : null;
+  }
+  return wideQuery;
+}
+function subscribeWide(listener: () => void) {
+  const query = wideMedia();
+  query?.addEventListener('change', listener);
+  return () => query?.removeEventListener('change', listener);
+}
+
+/**
+ * The live run sheet: on a big screen, a tablet on its side, a big tablet upright or a
+ * computer's browser, as the desktop shows it (native apps M2.18); on a phone, its own
+ * screens.
+ */
 function Live({ view }: { view: RemoteView | null }) {
+  const wide = useSyncExternalStore(
+    subscribeWide,
+    () => wideMedia()?.matches ?? false,
+    () => false,
+  );
+  if (!view) return <Message title={t('connect.connecting')} />;
+  return wide ? <DeskLive view={view} /> : <PhoneLive view={view} />;
+}
+
+function PhoneLive({ view }: { view: RemoteView | null }) {
   const { connection } = usePhone();
   const activeRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -870,9 +908,12 @@ function shadesBlocks(item: { kind?: RemoteItemView['kind'] }): boolean {
 }
 
 /** An item's badge, as the desktop marks it; nothing for an ordinary song. */
-function ItemMark(props: { item: { kind?: RemoteItemView['kind']; badge?: ItemBadge } }) {
+function ItemMark(props: {
+  item: { kind?: RemoteItemView['kind']; badge?: ItemBadge };
+  className?: string;
+}) {
   const badge = itemBadge(props.item);
-  return badge ? <ItemBadgeMark badge={badge} /> : null;
+  return badge ? <ItemBadgeMark badge={badge} className={props.className} /> : null;
 }
 
 /** The library search, as on the presenting computer, adding songs to the live run sheet. */
@@ -1429,5 +1470,963 @@ function ObsScreen(props: { obs: RemoteObsView; connected: boolean }) {
 
       {command.error && <p className="text-sm text-rose-300 land:col-span-2">{command.error}</p>}
     </main>
+  );
+}
+
+// ── The desktop's live screen, on a big screen (native apps M2.18) ─────────────────────
+
+/** A column of slides and the gap between columns, as on the desktop (`COLUMN_REM`). */
+const DESK_COLUMN_PX = 256;
+const DESK_COLUMN_GAP_PX = 12;
+
+/** A button as the desktop draws one, lit while pressed rather than hovered. */
+function deskButton(tone: 'plain' | 'primary' | 'blank' | 'danger' | 'done' = 'plain'): string {
+  const colours = {
+    plain: 'border-slate-600 bg-slate-700 active:bg-slate-600',
+    primary: 'border-sky-500 bg-sky-600 active:bg-sky-500',
+    blank: 'border-amber-400 bg-amber-700 active:bg-amber-600',
+    danger: 'border-rose-500 bg-rose-700 active:bg-rose-600',
+    done: 'border-emerald-500 bg-emerald-700 active:bg-emerald-600',
+  }[tone];
+  return `inline-flex items-center justify-center gap-1 rounded-md border text-sm font-medium text-slate-100 disabled:opacity-40 ${colours}`;
+}
+
+/**
+ * Scrolls the run sheet just far enough to show an item's row, if it is out of view. Only
+ * the list moves.
+ */
+function rowIntoView(list: HTMLElement | null, itemId: string | null | undefined) {
+  const row = itemId && list?.querySelector(`li[data-item-id="${CSS.escape(itemId)}"]`);
+  if (!list || !row) return;
+  const box = list.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  if (top < box.top) list.scrollBy({ top: top - box.top, behavior: 'smooth' });
+  else if (bottom > box.bottom) list.scrollBy({ top: bottom - box.bottom, behavior: 'smooth' });
+}
+
+/**
+ * The desktop's live screen on a tablet (M2.18). In the panel on the left, as on the desktop:
+ * the date, live audio, the run sheet with its search and Bible button, what is on screen and
+ * the controls. On the right: OBS, every item's slides, side by side as columns while two fit,
+ * and a video's controls. A tap on the run sheet scrolls to the item's slides. What a remote
+ * control cannot do, new songs, media, choosing the date and the output, is left out.
+ */
+function DeskLive({ view }: { view: RemoteView }) {
+  const { connection } = usePhone();
+  const connected = connection.connected;
+  const canEdit = view.editable === true;
+  const activeRef = useRef<HTMLButtonElement>(null);
+  const slidesRef = useRef<HTMLElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  // Until when a change of the presented slide counts as this tablet's Previous or Next, so
+  // the slides follow only its own moves, as the desktop's do.
+  const followUntilRef = useRef(0);
+  const [activeInView, setActiveInView] = useState(true);
+  // The item a run sheet tap scrolled to; the count restarts the flash on a repeat tap.
+  const [flash, setFlash] = useState<{ itemId: string; count: number } | null>(null);
+  // The Bible, over the slides, on a reference typed into the search or on none.
+  const [bible, setBible] = useState<{ initial?: string } | null>(null);
+  const [areaWidth, setAreaWidth] = useState(0);
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const measure = () => setAreaWidth(area.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
+  const fit = Math.floor((areaWidth + DESK_COLUMN_GAP_PX) / (DESK_COLUMN_PX + DESK_COLUMN_GAP_PX));
+  const columns = fit >= 2;
+  const presentedItem = view.presented?.itemId;
+  const presentedPiece = view.presented?.pieceId;
+
+  useEffect(() => {
+    if (performance.now() < followUntilRef.current) {
+      activeRef.current?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'smooth',
+      });
+    }
+    followUntilRef.current = 0;
+  }, [presentedItem, presentedPiece]);
+
+  // Offer the locate button while the presented slide is scrolled out of view: out of the
+  // slides area, or out of its own column, which an observer of the area also sees.
+  useEffect(() => {
+    const active = activeRef.current;
+    const slides = slidesRef.current;
+    setActiveInView(true);
+    if (!active || !slides) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setActiveInView(entry!.intersectionRatio >= 0.5),
+      { root: slides, threshold: [0, 0.5, 1] },
+    );
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [presentedItem, presentedPiece, columns, view.items.length]);
+
+  function step(type: 'previous' | 'next') {
+    followUntilRef.current = performance.now() + 3000;
+    connection.send({ type });
+  }
+
+  /** Brings an item's slides into view: its column in the middle of a row less than three
+   * columns wide, else second from the left; its title to the top of stacked items. */
+  function showItem(itemId: string) {
+    const slides = slidesRef.current;
+    const section = slides?.querySelector<HTMLElement>(
+      `section[data-item-id="${CSS.escape(itemId)}"]`,
+    );
+    if (!slides || !section) return;
+    if (columns) {
+      const before =
+        fit >= 3 ? DESK_COLUMN_PX + DESK_COLUMN_GAP_PX : (slides.clientWidth - DESK_COLUMN_PX) / 2;
+      slides.scrollTo({ left: section.offsetLeft - before, behavior: 'smooth' });
+    } else {
+      slides.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
+    }
+    setFlash((last) => ({ itemId, count: (last?.count ?? 0) + 1 }));
+  }
+
+  const controls = (
+    <div className="grid grid-cols-4 gap-1.5 border-t border-slate-700 pt-2">
+      <button
+        className={`${deskButton()} min-h-12`}
+        disabled={!connected}
+        title={t('controls.previous')}
+        aria-label={t('controls.previous')}
+        onClick={() => step('previous')}
+      >
+        <ControlIcon name="previous" className="h-5 w-5" />
+      </button>
+      <button
+        className={`${deskButton('primary')} min-h-12`}
+        disabled={!connected}
+        title={t('controls.next')}
+        aria-label={t('controls.next')}
+        onClick={() => step('next')}
+      >
+        <ControlIcon name="next" className="h-5 w-5" />
+      </button>
+      <button
+        className={`${deskButton(view.blank ? 'blank' : 'plain')} min-h-12`}
+        disabled={!connected}
+        title={t(view.blank ? 'controls.show' : 'controls.blank')}
+        aria-label={t(view.blank ? 'controls.show' : 'controls.blank')}
+        aria-pressed={view.blank}
+        onClick={() => connection.send({ type: view.blank ? 'unblank' : 'blank' })}
+      >
+        <ControlIcon name="blank" className="h-5 w-5" />
+      </button>
+      <button
+        className={`${deskButton()} min-h-12`}
+        disabled={!connected || (!view.presented && !view.previousContent)}
+        title={t('controls.clear')}
+        aria-label={t('controls.clear')}
+        onClick={() => connection.send({ type: 'clear' })}
+      >
+        <ControlIcon name="clear" className="h-5 w-5" />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full gap-3 bg-slate-900 p-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]">
+      <aside className="flex w-[22rem] shrink-0 flex-col rounded-lg border border-slate-700 bg-slate-800/60 p-3">
+        <DeskHeader view={view} connected={connected} />
+        <DeskAudio audio={view.audio ?? null} />
+        <DeskRunSheet
+          view={view}
+          connected={connected}
+          canEdit={canEdit}
+          onSelect={showItem}
+          onOpenBible={(initial) => setBible({ initial })}
+          footer={controls}
+        />
+      </aside>
+
+      <div className="relative flex min-w-0 flex-1 flex-col gap-3">
+        {view.previousContent && (
+          <div className="flex items-center gap-3 rounded-md border border-sky-600 bg-sky-900/40 px-3 py-2 text-sm text-sky-100">
+            <span className="flex-1">{t('live.previousContent')}</span>
+            <button
+              className={`${deskButton()} min-h-10 px-3`}
+              disabled={!connected}
+              onClick={() => connection.send({ type: 'clear' })}
+            >
+              {t('controls.clear')}
+            </button>
+          </div>
+        )}
+        {view.obs && <DeskObs obs={view.obs} connected={connected} />}
+        <div ref={areaRef} className="relative min-h-0 flex-1">
+          <main
+            ref={slidesRef}
+            className={
+              columns
+                ? 'relative flex h-full gap-3 overflow-x-auto overflow-y-hidden pb-1'
+                : 'relative h-full space-y-4 overflow-y-auto pr-1'
+            }
+          >
+            {view.items.length === 0 && <p className="p-6 text-slate-500">{t('live.empty')}</p>}
+            {view.items.map((item, index) => (
+              <DeskItem
+                key={item.itemId}
+                view={view}
+                item={item}
+                number={index + 1}
+                column={columns}
+                connected={connected}
+                activeRef={activeRef}
+                flash={flash?.itemId === item.itemId ? flash.count : null}
+                onFlashEnd={() => setFlash(null)}
+              />
+            ))}
+          </main>
+          {view.presented && !activeInView && (
+            <button
+              aria-label={t('live.goToCurrent')}
+              title={t('live.goToCurrent')}
+              onClick={() =>
+                activeRef.current?.scrollIntoView({
+                  block: 'center',
+                  inline: 'center',
+                  behavior: 'smooth',
+                })
+              }
+              className={`absolute right-4 ${columns ? 'bottom-6' : 'bottom-4'} z-10 flex h-12 w-12 items-center justify-center rounded-full border-2 bg-slate-900/90 shadow-lg shadow-black/50 active:scale-95 ${
+                view.blank
+                  ? 'border-amber-400 text-amber-300'
+                  : 'border-emerald-500 text-emerald-300'
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <circle cx="12" cy="12" r="7" />
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {view.video && (
+          <div className="overflow-hidden rounded-lg">
+            <VideoBar video={view.video} connected={connected} view={view} />
+          </div>
+        )}
+        {bible && (
+          <div className="absolute inset-0 z-30 flex flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-950 shadow-2xl shadow-black/60">
+            <PhoneBible
+              connection={connection}
+              connected={connected && canEdit}
+              initial={bible.initial}
+              onDone={() => setBible(null)}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The top of the panel: the run sheet's date, the workspace, the connection and language. */
+function DeskHeader(props: { view: RemoteView; connected: boolean }) {
+  const { connection } = usePhone();
+  const { view, connected } = props;
+  return (
+    <div className="mb-3 flex items-center gap-2 px-1">
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-semibold text-slate-100">
+          {view.status === 'live' && view.date ? formatDate(view.date) : t('live.ended')}
+        </h2>
+        <p className="truncate text-xs text-slate-400">{view.workspaceName}</p>
+      </div>
+      <span
+        className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
+          connected ? 'bg-emerald-800 text-emerald-100' : 'bg-amber-800 text-amber-100'
+        }`}
+        title={t(connection.via === 'lan' ? 'live.viaLan' : 'live.viaServer')}
+      >
+        {t(connected ? 'live.connected' : 'live.reconnecting')}
+      </span>
+      <LanguageButton />
+    </div>
+  );
+}
+
+/** Live audio, as in the desktop's panel: while a desktop broadcasts, or this one listens. */
+function DeskAudio({ audio }: { audio: NonNullable<RemoteView['audio']> | null }) {
+  const { listen } = usePhone();
+  const state = useSyncExternalStore(listen.subscribe, () => listen.state);
+  const key = audio ? `${audio.ownerId}|${audio.activatedAt}|${audio.status}` : '';
+  useEffect(() => listen.follow(audio), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const on = state.status.kind !== 'off';
+  if (!audio && !on) return null;
+  const line = [
+    t('listen.title'),
+    on ? phoneListenText(state.status) : null,
+    on ? phoneDelayText(state.delay) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="mb-3 flex items-center gap-2 rounded-md border border-slate-700 py-1 pr-1 pl-3 text-xs text-slate-400">
+      <span
+        className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+          audio?.status === 'live' ? 'bg-emerald-400' : 'bg-amber-400'
+        }`}
+        aria-hidden="true"
+      />
+      <Marquee className="min-w-0 flex-1">{line}</Marquee>
+      <button
+        className={`${deskButton(on ? 'primary' : 'plain')} h-10 w-12 shrink-0`}
+        title={line}
+        aria-label={t(on ? 'listen.stop' : 'listen.title')}
+        aria-pressed={on}
+        onClick={() => (on ? listen.stop() : listen.start())}
+      >
+        <ControlIcon name={on ? 'stop' : 'listen'} className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The live run sheet as the desktop's panel has it: the items, moved and removed in place;
+ * under them the search, which adds songs, slides and websites, and the Bible button; what is
+ * on screen while nothing is searched; and the controls at the bottom.
+ */
+function DeskRunSheet(props: {
+  view: RemoteView;
+  connected: boolean;
+  canEdit: boolean;
+  onSelect(itemId: string): void;
+  /** Opens the Bible, on the reference typed into the search if any (B9). */
+  onOpenBible(initial?: string): void;
+  footer: ReactNode;
+}) {
+  const { connection } = usePhone();
+  const { view, connected, canEdit } = props;
+  const usable = connected && canEdit;
+  const { items } = view;
+  const presentedItem = view.presented?.itemId;
+  const listRef = useRef<HTMLOListElement>(null);
+  const [search, setSearch] = useState('');
+  const query = search.trim();
+  const reference = songSearchReference(search);
+  const website = view.websites ? typedWebsiteUrl(search) : null;
+  const [results, setResults] = useState<{ query: string; songs: RemoteSongResult[] } | null>(null);
+  // The songs added from this search, ticked so the tablet shows each one worked.
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  // A remove waits for a second tap, so a slip of the finger does not take an item out.
+  const [removing, setRemoving] = useState<string | null>(null);
+  useEffect(() => {
+    if (!removing) return;
+    const timer = setTimeout(() => setRemoving(null), 4000);
+    return () => clearTimeout(timer);
+  }, [removing]);
+
+  useEffect(() => {
+    if (!query) return setResults(null);
+    let current = true;
+    const timer = setTimeout(() => {
+      void connection.search(query).then((songs) => {
+        if (current) setResults({ query, songs });
+      });
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [connection, query, connected]);
+  // Results for an earlier search stay shown, dimmed, until the answer for this one comes.
+  const searching = query !== '' && results?.query !== query;
+
+  // The list keeps the item on screen in view, and shows an item just added, wherever it
+  // was added from. Rows already in view stay where they are.
+  useEffect(() => rowIntoView(listRef.current, presentedItem), [presentedItem]);
+  const ids = items.map((item) => item.itemId).join('\n');
+  const seenRef = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const now = ids ? ids.split('\n') : [];
+    const seen = seenRef.current;
+    seenRef.current = new Set(now);
+    const fresh = seen ? now.filter((id) => !seen.has(id)) : [];
+    rowIntoView(listRef.current, fresh.at(-1));
+  }, [ids]);
+
+  function add(song: RemoteSongResult, afterCurrent: boolean) {
+    connection.send(
+      afterCurrent && presentedItem
+        ? { type: 'addItem', songId: song.id, afterItemId: presentedItem }
+        : { type: 'addItem', songId: song.id },
+    );
+    setAdded((ids) => new Set(ids).add(song.id));
+  }
+  function addWebsite(url: string) {
+    connection.send({ type: 'addWebsite', url });
+    setSearch('');
+  }
+  function openBible() {
+    // Opened on a reference typed into the search: that search is done with.
+    props.onOpenBible(reference ? query : undefined);
+    if (reference) setSearch('');
+  }
+
+  const ghost =
+    'flex h-10 w-9 shrink-0 items-center justify-center rounded-md text-slate-300 active:bg-slate-700 disabled:opacity-30';
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <ol ref={listRef} className="min-h-0 shrink space-y-1 overflow-y-auto">
+        {items.length === 0 && (
+          <li className="px-1 py-2 text-sm text-slate-500">{t('live.empty')}</li>
+        )}
+        {items.map((item, index) => (
+          <li
+            key={item.itemId}
+            data-item-id={item.itemId}
+            className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md pl-2 text-sm transition active:scale-[0.98] ${
+              item.itemId === presentedItem
+                ? 'bg-sky-900/60 active:bg-sky-800/70'
+                : 'bg-slate-900/60 active:bg-slate-700/70'
+            } ${canEdit ? 'pr-0.5' : 'pr-2'}`}
+            onClick={(event) => {
+              if ((event.target as Element).closest('button')) return;
+              props.onSelect(item.itemId);
+            }}
+          >
+            <span className="w-5 shrink-0 text-right text-xs text-slate-500">{index + 1}</span>
+            <span className="min-w-0 flex-1 truncate py-1.5">
+              <ItemMark item={item} className="mr-1.5" />
+              {item.title || t('live.untitled')}
+            </span>
+            {canEdit &&
+              (removing === item.itemId ? (
+                <button
+                  className={`${deskButton('danger')} h-9 shrink-0 px-2.5 text-xs`}
+                  disabled={!connected}
+                  onClick={() => {
+                    setRemoving(null);
+                    connection.send({ type: 'removeItem', itemId: item.itemId });
+                  }}
+                >
+                  {t('edit.remove')}
+                </button>
+              ) : (
+                <span className="flex shrink-0">
+                  <button
+                    className={ghost}
+                    aria-label={t('edit.moveUp')}
+                    title={t('edit.moveUp')}
+                    disabled={!connected || index === 0}
+                    onClick={() =>
+                      connection.send({
+                        type: 'moveItem',
+                        itemId: item.itemId,
+                        afterItemId: index >= 2 ? items[index - 2]!.itemId : null,
+                      })
+                    }
+                  >
+                    ↑
+                  </button>
+                  <button
+                    className={ghost}
+                    aria-label={t('edit.moveDown')}
+                    title={t('edit.moveDown')}
+                    disabled={!connected || index === items.length - 1}
+                    onClick={() =>
+                      connection.send({
+                        type: 'moveItem',
+                        itemId: item.itemId,
+                        afterItemId: items[index + 1]!.itemId,
+                      })
+                    }
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className={ghost}
+                    aria-label={t('edit.remove')}
+                    title={t('edit.remove')}
+                    disabled={!connected}
+                    onClick={() => setRemoving(item.itemId)}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+          </li>
+        ))}
+      </ol>
+
+      {canEdit ? (
+        <div className={`flex flex-col gap-1.5 ${query ? 'min-h-40 flex-1' : ''}`}>
+          {/* The search and the Bible button are one box, as on the desktop. */}
+          <div className="rounded-md border border-slate-600 bg-slate-800 has-[input:focus]:border-sky-500">
+            <div className="flex items-center">
+              <input
+                type="search"
+                autoCorrect="off"
+                autoCapitalize="off"
+                autoComplete="off"
+                spellCheck={false}
+                className="min-h-11 min-w-0 flex-1 rounded-t-[5px] bg-transparent px-3 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                placeholder={t('add.placeholder')}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setAdded(new Set());
+                }}
+                onKeyDown={(event) => {
+                  // Return does what the button beside the search would.
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || !usable) return;
+                  if (website) addWebsite(website);
+                  else if (reference) openBible();
+                }}
+              />
+              {website && (
+                <button
+                  className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center text-fuchsia-400 disabled:opacity-40"
+                  disabled={!usable}
+                  title={t('add.website')}
+                  aria-label={t('add.website')}
+                  onClick={() => addWebsite(website)}
+                >
+                  <ItemIcon badge="website" className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <button
+              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-b-[5px] border-t border-slate-600 bg-slate-700 px-3 text-xs font-medium text-slate-100 active:bg-slate-600 disabled:opacity-40"
+              disabled={!usable}
+              onClick={openBible}
+            >
+              {/* With a reference typed, it opens on it, its icon turning the Bible's teal. */}
+              <ItemIcon
+                badge="bible"
+                className={`h-4 w-4 transition-colors ${reference ? 'text-teal-300' : ''}`}
+              />
+              {t('edit.addPassage')}
+            </button>
+          </div>
+          {!query ? (
+            <Preview view={view} />
+          ) : (
+            <ul
+              className={`min-h-0 flex-1 space-y-1 overflow-y-auto transition-opacity ${searching ? 'opacity-50' : ''}`}
+            >
+              {reference && (
+                <li>
+                  <button
+                    className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-teal-200 active:bg-slate-700/50 disabled:opacity-50"
+                    disabled={!usable}
+                    onClick={openBible}
+                  >
+                    <ItemIcon badge="bible" className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 truncate">
+                      {t('add.openBible', { reference: formatReference(reference) })}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {website && (
+                <li>
+                  <button
+                    className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-fuchsia-300 active:bg-slate-700/50 disabled:opacity-50"
+                    disabled={!usable}
+                    onClick={() => addWebsite(website)}
+                  >
+                    <ItemIcon badge="website" className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 truncate">{t('add.website')}</span>
+                  </button>
+                </li>
+              )}
+              {searching && !results && (
+                <li className="px-1 py-2 text-sm text-slate-400" role="status">
+                  {t('add.searching')}
+                </li>
+              )}
+              {results?.songs.length === 0 && !searching && !reference && !website && (
+                <li className="px-1 py-2 text-sm text-slate-500">{t('add.nothing')}</li>
+              )}
+              {results?.songs.map((song) => {
+                const done = added.has(song.id);
+                return (
+                  <li key={song.id} className="flex items-center gap-2 rounded-md text-sm">
+                    <button
+                      className={`${deskButton(done ? 'done' : 'plain')} h-10 w-10 shrink-0`}
+                      title={t('add.toEnd')}
+                      aria-label={t('add.toEnd')}
+                      disabled={!usable}
+                      onClick={() => add(song, false)}
+                    >
+                      {done ? '✓' : <ControlIcon name="add" className="h-4 w-4" />}
+                    </button>
+                    <span className="min-w-0 flex-1 truncate">
+                      <ItemMark item={song} className="mr-1.5" />
+                      {song.title || t('live.untitled')}
+                    </span>
+                    {presentedItem && (
+                      <button
+                        className={`${deskButton()} h-10 shrink-0 px-2 text-xs whitespace-nowrap`}
+                        disabled={!usable}
+                        onClick={() => add(song, true)}
+                      >
+                        {t('add.afterCurrent')}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <Preview view={view} />
+      )}
+      <div className="mt-auto">{props.footer}</div>
+    </div>
+  );
+}
+
+/**
+ * One run sheet item's title bar and slides, as on the desktop's Present page: a column whose
+ * slides scroll on their own under the title, or, stacked, its slides filling the width.
+ */
+function DeskItem(props: {
+  view: RemoteView;
+  item: RemoteItemView;
+  number: number;
+  column: boolean;
+  connected: boolean;
+  activeRef: Ref<HTMLButtonElement>;
+  /** Set to flash the item, a new count restarting it; null for no flash. */
+  flash: number | null;
+  onFlashEnd(): void;
+}) {
+  const { connection } = usePhone();
+  const { view, item, column } = props;
+  const slides = (
+    <div
+      className={
+        column
+          ? 'grid grid-cols-1 gap-2'
+          : 'grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2'
+      }
+    >
+      {item.pieces.length === 0 && <p className="text-sm text-slate-500">{t('live.noContent')}</p>}
+      {item.pieces.map((piece) => {
+        const active =
+          view.presented?.itemId === item.itemId && view.presented.pieceId === piece.id;
+        // Where the item left off; not on the item on screen or a one-slide item.
+        const lastShown =
+          item.pieces.length > 1 &&
+          view.presented?.itemId !== item.itemId &&
+          view.lastShown?.[item.itemId] === piece.id;
+        // A song's second, fourth… block is shaded, so its slides read as groups.
+        const shaded = shadesBlocks(item) && (piece.block ?? 0) % 2 === 1;
+        return (
+          <button
+            key={piece.id}
+            ref={active ? props.activeRef : undefined}
+            disabled={!props.connected}
+            onClick={() =>
+              connection.send({ type: 'playPiece', itemId: item.itemId, pieceId: piece.id })
+            }
+            className={`relative rounded-md border-2 text-center text-sm leading-snug ${piece.thumbnail ? 'p-0.5' : 'min-h-16 px-2 py-2'} ${
+              active
+                ? view.blank
+                  ? 'border-amber-400 bg-amber-900/30'
+                  : 'border-emerald-500 bg-emerald-900/40'
+                : shaded
+                  ? 'border-sky-700 bg-sky-900/60'
+                  : 'border-slate-700 bg-slate-800'
+            }`}
+          >
+            {lastShown && (
+              <span className="pointer-events-none absolute -top-0.5 -right-0.5 z-10 rounded-tr-md rounded-bl-md bg-slate-600 px-1.5 text-[10px] leading-4 font-semibold text-slate-100">
+                {t('live.lastShown')}
+              </span>
+            )}
+            <PieceFace view={view} item={item} piece={piece} />
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <section
+      data-item-id={item.itemId}
+      className={column ? 'relative flex h-full shrink-0 flex-col' : 'relative'}
+      style={column ? { width: DESK_COLUMN_PX } : undefined}
+    >
+      <header className="mb-2 flex shrink-0 items-center gap-2 border-b border-slate-700 px-2 py-1.5">
+        <h3 className="min-w-0 truncate text-lg text-slate-50">
+          <span className="mr-2 text-slate-400">{props.number}</span>
+          <ItemMark item={item} className="mr-1.5" />
+          {item.title || t('live.untitled')}
+        </h3>
+      </header>
+      {column ? <div className="min-h-0 flex-1 overflow-y-auto pr-1 pb-1">{slides}</div> : slides}
+      {/* Last, so it paints over the slides. */}
+      {props.flash !== null && (
+        <div
+          key={props.flash}
+          className="slides-flash pointer-events-none absolute inset-0 rounded-md"
+          onAnimationEnd={props.onFlashEnd}
+        />
+      )}
+    </section>
+  );
+}
+
+/** A slide's face: its small image, a video's title, a passage's columns or its lines. */
+function PieceFace(props: {
+  view: RemoteView;
+  item: RemoteItemView;
+  piece: RemoteItemView['pieces'][number];
+}) {
+  const { connection } = usePhone();
+  const { view, item, piece } = props;
+  if (piece.thumbnail && view.thumbnailVia === 'host') {
+    return (
+      <HostThumbnail name={piece.thumbnail} alt={piece.lines.join(' ')} fallback={piece.lines} />
+    );
+  }
+  const url = piece.thumbnail ? connection.fileUrl(piece.thumbnail) : null;
+  if (url) {
+    return (
+      <img
+        src={url}
+        alt={piece.lines.join(' ')}
+        loading="lazy"
+        className="block aspect-video w-full rounded object-contain"
+      />
+    );
+  }
+  if (item.kind === 'video') return <div>▶ {t('live.video', { title: piece.lines[0] ?? '' })}</div>;
+  if (piece.passage) return <PassageColumns columns={piece.passage.columns} />;
+  return (
+    <>
+      {piece.lines.map((line, index) => (
+        <span key={index} className="block truncate whitespace-pre">
+          {line || ' '}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * What is on screen, where the desktop has its preview: the slide's image, or its text on
+ * black. Backgrounds are not drawn: a remote control on the venue network does not have
+ * them. Blank dims it under a badge.
+ */
+function Preview({ view }: { view: RemoteView }) {
+  const item = view.presented && view.items.find((i) => i.itemId === view.presented!.itemId);
+  const piece = item && item.pieces.find((p) => p.id === view.presented!.pieceId);
+  // A song's lines as they stand on screen; anything else in one line, as `liveText` says it.
+  const lines =
+    item && piece && (item.kind ?? 'lyrics') === 'lyrics' && piece.lines.some((l) => l.trim())
+      ? piece.lines.filter((line) => line.trim())
+      : [liveText(view) ?? ''];
+  return (
+    <div
+      className={`relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-md border bg-black ${
+        piece ? (view.blank ? 'border-amber-500' : 'border-slate-600') : 'border-slate-600'
+      }`}
+    >
+      {item && piece ? (
+        <div
+          className={`max-h-full w-full overflow-hidden text-center text-[15px] leading-snug font-semibold text-white ${piece.thumbnail ? '' : 'px-4'} ${view.blank ? 'opacity-30' : ''}`}
+        >
+          {piece.thumbnail ? (
+            <PieceFace view={view} item={item} piece={piece} />
+          ) : (
+            lines.map((line, index) => <div key={index}>{line}</div>)
+          )}
+        </div>
+      ) : (
+        <p className="px-4 text-center text-sm text-slate-400">
+          {t(view.previousContent ? 'live.previousSlide' : 'live.nothing')}
+        </p>
+      )}
+      {view.blank && (
+        <span className="absolute top-2 left-2 rounded bg-amber-500 px-1.5 text-[11px] font-semibold text-amber-950">
+          {t('controls.blankBadge')}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The colour of an output's light: red while live to the world, blue for the camera. */
+function outputDot(kind: (typeof OUTPUTS)[number]['kind'], active: boolean): string {
+  if (!active) return 'bg-slate-600';
+  return kind === 'virtualCam' ? 'bg-sky-400' : 'bg-rose-500';
+}
+
+/**
+ * OBS above the slides, as the desktop's live monitor: the latest image with the switch button
+ * under it, the outputs beside it, and the scenes. The images come only while OBS is
+ * connected (O6).
+ */
+function DeskObs(props: { obs: RemoteObsView; connected: boolean }) {
+  const { connection } = usePhone();
+  const { obs } = props;
+  const command = useObsCommand();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const locked = useTransitionLock(obs.transitioning === true);
+  const image = useSyncExternalStore(connection.subscribeImage, () => connection.obsImage);
+  const now = useNow(1000);
+  const usable = props.connected && obs.reachable && obs.status === 'connected';
+  const target = switchTarget(obs);
+
+  useEffect(() => {
+    if (!usable) return;
+    connection.obsWatch(true);
+    return () => connection.obsWatch(false);
+  }, [connection, usable]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  const age = image ? now - image.receivedAt : null;
+  const stale = age !== null && age > OBS_SNAPSHOT_STALE_MS;
+
+  return (
+    <section className="flex shrink-0 items-start gap-3 overflow-hidden rounded-lg border border-slate-700 bg-slate-800/60 p-3">
+      <div className="w-64 min-w-32 shrink space-y-1.5">
+        {usable && (
+          <div className="relative aspect-video overflow-hidden rounded-md bg-black">
+            {image ? (
+              <img
+                src={image.image}
+                alt={t('obs.program')}
+                className={`h-full w-full object-contain ${stale ? 'opacity-50' : ''}`}
+              />
+            ) : (
+              <p className="flex h-full items-center justify-center text-xs text-slate-500">
+                {t('obs.waitingImage')}
+              </p>
+            )}
+            {image && !stale && (
+              <span
+                key={image.receivedAt}
+                className="monitor-refresh pointer-events-none absolute bottom-0 left-0 h-0.5 w-1/3 bg-neutral-400/80"
+                style={{ animationDuration: `${OBS_SNAPSHOT_EVERY_MS}ms` }}
+                aria-hidden="true"
+              />
+            )}
+            {stale && (
+              <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] text-amber-300">
+                {t('obs.imageAge', { seconds: Math.round((age ?? 0) / 1000) })}
+              </span>
+            )}
+          </div>
+        )}
+        <button
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-yellow-700 bg-yellow-800 px-3 text-sm font-medium text-yellow-50 active:bg-yellow-700 disabled:opacity-40"
+          disabled={!usable || !target || command.pending || locked}
+          onClick={() => target && void command.run({ type: 'setScene', scene: target })}
+        >
+          <ObsDot obs={obs} />
+          <span className="min-w-0 truncate">
+            {/* While OBS is not connected, that is the problem to show, not the scenes. */}
+            {!obs.reachable || obs.status !== 'connected'
+              ? obsStatusText(obs)
+              : target
+                ? `⇄ ${target}`
+                : t('obs.chooseScenes')}
+          </span>
+        </button>
+      </div>
+
+      <div className="w-44 min-w-0 shrink">
+        <ul className="space-y-1.5 text-xs">
+          {OUTPUTS.map(({ kind, label, start, stop }) => {
+            const output = obs[kind];
+            const running = output.active && output.phase !== 'stopping';
+            const elapsed = outputElapsed(output, connection.viewReceivedAt, now);
+            // Stopping a stream or recording asks for a second tap; the camera does not.
+            const needsConfirm = kind !== 'virtualCam';
+            return (
+              <li key={kind} className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${outputDot(kind, output.active)}`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-slate-100">{t(label)}</span>
+                  <span className="block truncate text-slate-400 tabular-nums">
+                    {outputText(output, elapsed)}
+                  </span>
+                </span>
+                <button
+                  className={`${deskButton(running ? 'danger' : 'plain')} h-10 shrink-0 px-2.5 text-xs`}
+                  disabled={!usable || command.pending || output.phase !== null}
+                  onClick={() => {
+                    if (!running) return void command.run({ type: start });
+                    if (needsConfirm && confirming !== kind) return setConfirming(kind);
+                    setConfirming(null);
+                    void command.run({ type: stop });
+                  }}
+                >
+                  {t(running ? (confirming === kind ? 'obs.tapToStop' : 'obs.stop') : 'obs.start')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 truncate text-xs text-slate-500">{obs.ownerName}</p>
+        {command.error && <p className="mt-1 text-xs text-rose-300">{command.error}</p>}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <h3 className="mb-1 text-xs font-medium tracking-wide text-slate-400 uppercase">
+          {t('obs.scenes')}
+        </h3>
+        {obs.scenes.length === 0 ? (
+          <p className="text-xs text-slate-500">{t('obs.scenesLater')}</p>
+        ) : (
+          <ul className="grid max-h-40 grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-1.5 overflow-y-auto">
+            {obs.scenes.map((scene) => {
+              const live = scene === obs.currentScene;
+              return (
+                <li key={scene}>
+                  <button
+                    className={`flex min-h-10 w-full items-center gap-2 rounded-md border px-2 text-left text-sm disabled:opacity-60 ${
+                      live
+                        ? 'border-emerald-500 bg-emerald-500/10'
+                        : 'border-transparent bg-slate-900/60 active:bg-slate-900'
+                    }`}
+                    disabled={!usable || command.pending || locked || live}
+                    onClick={() => void command.run({ type: 'setScene', scene })}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{scene}</span>
+                    {live && (
+                      <span className="text-xs font-medium text-emerald-400">{t('obs.live')}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
