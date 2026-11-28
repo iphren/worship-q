@@ -3,6 +3,11 @@
 ## [2.16.0](https://github.com/iphren/worship-q/compare/v2.15.0...v2.16.0) (2026-11-28)
 
 
+### Upgrade notes
+
+* **server:** church servers now trust only the proxies `WORSHIP_Q_PROXY_HOPS` names (1 by default, the reverse proxy) when working out a visitor's address, so `X-Forwarded-For` can no longer be used to get around per-address limits ([#57](https://github.com/iphren/worship-q/issues/57)) ([5164234](https://github.com/iphren/worship-q/commit/51642348d0f0a3beb11d217a25682b0458d4969a)). **With CloudFront in front of nginx, set `WORSHIP_Q_PROXY_HOPS=2`** in `apps/server/.env` before updating the server; until then, phones and AI assistants that come through the same CloudFront edge share one address for pairing and sign-in limits. See **Reverse proxy and CloudFront** in docs/server-deployment.md.
+
+
 ### Features
 
 * **server:** let AI assistants update run sheets over MCP ([#56](https://github.com/iphren/worship-q/issues/56)) ([a9d662c](https://github.com/iphren/worship-q/commit/a9d662c2b0d5875901332b72eea388bcdac6fd4d))
