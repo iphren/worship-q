@@ -383,6 +383,8 @@ export const desktop: Record<DesktopKey, string> = {
   'church.tokenRetry': '再次請求',
   'church.tokenMissing': '這台電腦的教會憑證已不在系統鑰匙圈中。請斷開連線，然後用註冊碼重新連線。',
   'live.lost': '主控電腦沒有回應。',
+  'live.lanUnreachable':
+    '「{name}」在這個網路上，但無法連線。它的防火牆可能封鎖了 Worship Q：如果是 Windows 電腦，請在那台電腦上查看 Worship Q 的設定。',
   'live.carryOn': '在這裡繼續',
   'live.carryOnHint': '在這台電腦上從最後一張投影片繼續。',
   'live.demoted': '另一台電腦已接管投影，這台電腦現在跟隨它。',

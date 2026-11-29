@@ -539,7 +539,7 @@ pub fn lan_advertise(
     Ok(())
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
     device_id: String,
@@ -547,6 +547,27 @@ pub struct Found {
     fingerprint: String,
     addresses: Vec<String>,
     port: u16,
+}
+
+/// Adds what an advertisement says to what was found (native apps M3.5). A computer may
+/// advertise more than once, as when its name was taken and mDNS renamed it, each time with
+/// some of its addresses: it is listed once, with them all. The fingerprint must match too,
+/// so another device using its identifier cannot take its place.
+fn add_found(found: &mut Vec<Found>, new: Found) {
+    let same = found.iter_mut().find(|each| {
+        each.device_id == new.device_id
+            && each.fingerprint.eq_ignore_ascii_case(&new.fingerprint)
+            && each.port == new.port
+    });
+    let Some(each) = same else {
+        return found.push(new);
+    };
+    each.name = new.name;
+    for address in new.addresses {
+        if !each.addresses.contains(&address) {
+            each.addresses.push(address);
+        }
+    }
 }
 
 /// Looks for the workspace's coordinator on the LAN for a few seconds (D14, D20).
@@ -564,14 +585,14 @@ pub async fn lan_browse(
         let services = tokio::task::spawn_blocking(move || crate::bonjour::browse(seconds))
             .await
             .map_err(err)??;
-        let mut found: HashMap<String, Found> = HashMap::new();
+        let mut found = Vec::new();
         for service in services {
             let value = |key: &str| service.txt.get(key).cloned().unwrap_or_default();
             if value("ws") != workspace || value("dev").is_empty() {
                 continue;
             }
-            found.insert(
-                value("dev"),
+            add_found(
+                &mut found,
                 Found {
                     device_id: value("dev"),
                     name: value("name"),
@@ -581,7 +602,7 @@ pub async fn lan_browse(
                 },
             );
         }
-        return Ok(found.into_values().collect());
+        return Ok(found);
     }
     #[allow(unreachable_code)]
     let daemon = {
@@ -590,7 +611,7 @@ pub async fn lan_browse(
     };
     let receiver = daemon.browse(SERVICE_TYPE).map_err(err)?;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds.clamp(1, 30));
-    let mut found: HashMap<String, Found> = HashMap::new();
+    let mut found = Vec::new();
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
@@ -617,8 +638,8 @@ pub async fn lan_browse(
                     .collect::<HashSet<_>>()
                     .into_iter()
                     .collect();
-                found.insert(
-                    value("dev"),
+                add_found(
+                    &mut found,
                     Found {
                         device_id: value("dev"),
                         name: value("name"),
@@ -633,7 +654,7 @@ pub async fn lan_browse(
         }
     }
     let _ = daemon.stop_browse(SERVICE_TYPE);
-    Ok(found.into_values().collect())
+    Ok(found)
 }
 
 /// The first message on a connection: the hello, with the device token when there is one.
@@ -748,6 +769,33 @@ pub fn lan_disconnect(lan: State<'_, Lan>, id: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_a_computer_advertised_twice_once_with_every_address() {
+        let found = |device: &str, name: &str, fingerprint: &str, addresses: &[&str]| Found {
+            device_id: device.into(),
+            name: name.into(),
+            fingerprint: fingerprint.into(),
+            addresses: addresses.iter().map(|each| each.to_string()).collect(),
+            port: LAN_PORT,
+        };
+        let mut list = Vec::new();
+        add_found(&mut list, found("d1", "Main", "AB:CD", &["10.0.0.2"]));
+        // Renamed by mDNS, with another of its addresses.
+        add_found(
+            &mut list,
+            found("d1", "Main hall", "ab:cd", &["10.0.0.2", "192.168.1.5"]),
+        );
+        // Another device using its identifier takes nothing from it.
+        add_found(&mut list, found("d1", "Main", "99:99", &["10.0.0.66"]));
+        assert_eq!(
+            list,
+            vec![
+                found("d1", "Main hall", "AB:CD", &["10.0.0.2", "192.168.1.5"]),
+                found("d1", "Main", "99:99", &["10.0.0.66"]),
+            ]
+        );
+    }
 
     #[test]
     fn names_the_opened_desktop_as_the_interface_reads_it() {

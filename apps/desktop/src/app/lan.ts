@@ -24,16 +24,20 @@ export interface KnownPeer {
   port: number;
 }
 
+/** How long every address of a computer together has to answer. */
+const CONNECT_MS = 8000;
+
 /**
  * Picks the coordinator among what mDNS found: it must be the device the relay names as
  * coordinator when that is known, and its fingerprint must be one the server or an
  * invitation gave for it, so no other device on the network can pose as the coordinator.
+ * Its addresses are those it advertises, then those known for it (native apps M3.5).
  */
 export function chooseCoordinator(
   found: readonly LanFound[],
   known: readonly KnownPeer[],
   coordinatorId: string | null,
-): (LanFound & { address: string }) | null {
+): LanFound | null {
   for (const candidate of found) {
     if (coordinatorId && candidate.deviceId !== coordinatorId) continue;
     const trusted = known.find(
@@ -42,10 +46,42 @@ export function chooseCoordinator(
         peer.fingerprint.toUpperCase() === candidate.fingerprint.toUpperCase(),
     );
     if (!trusted) continue;
-    const address = candidate.addresses[0] ?? trusted.addresses[0];
-    if (address) return { ...candidate, address };
+    const addresses = [...new Set([...candidate.addresses, ...trusted.addresses])];
+    if (addresses.length > 0) return { ...candidate, addresses };
   }
   return null;
+}
+
+/**
+ * Opens every address at once and keeps the first that answers (native apps M3.5): a
+ * computer advertises all its addresses, and some, such as a virtual network's, lead
+ * nowhere. The others are closed as they open. Null when none answers in time.
+ */
+export function firstToOpen(
+  addresses: readonly string[],
+  open: (address: string) => Promise<string>,
+  discard: (connection: string) => void,
+  timeoutMs = CONNECT_MS,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let pending = addresses.length;
+    const settle = (connection: string | null) => {
+      settled = true;
+      clearTimeout(timer);
+      resolve(connection);
+    };
+    const timer = setTimeout(() => settle(null), timeoutMs);
+    if (pending === 0) settle(null);
+    for (const address of addresses) {
+      open(address).then(
+        (connection) => (settled ? discard(connection) : settle(connection)),
+        () => {
+          if (--pending === 0 && !settled) settle(null);
+        },
+      );
+    }
+  });
 }
 
 // ── Coordinator side ───────────────────────────────────────────────────────
@@ -240,6 +276,11 @@ export interface LanTransportDeps {
   coordinatorId: () => string | null;
   /** False while this device is itself the coordinator or has nothing to follow. */
   enabled: () => boolean;
+  /**
+   * The name of the coordinator found on the network that no address of it answers for, as
+   * when its firewall keeps others out (native apps M3.5); null once that is over.
+   */
+  unreachable?: (name: string | null) => void;
   events: TransportEvents;
 }
 
@@ -254,6 +295,7 @@ export class LanTransport implements Transport {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private unlisten: (() => void) | null = null;
+  private unreachable_: string | null = null;
   /** What the last browse found, for the interface and for choosing without the server. */
   lastFound: LanFound[] = [];
 
@@ -337,27 +379,50 @@ export class LanTransport implements Transport {
         this.deps.knownPeers(),
         this.deps.coordinatorId(),
       );
+      if (!chosen) this.setUnreachable(null);
       if (chosen && this.deps.enabled() && !this.stopped) {
-        const connection = await native.lanConnect(
-          chosen.address,
-          chosen.port,
-          chosen.fingerprint,
-          this.deps.token(),
-          this.deps.hello(),
+        const discard = (id: string) => void native.lanDisconnect(id).catch(() => undefined);
+        // Each checks the certificate and says nothing: the hello, with the device token,
+        // goes only on the one kept, so the coordinator never sees this device twice.
+        const connection = await firstToOpen(
+          chosen.addresses,
+          (address) => native.lanConnect(address, chosen.port, chosen.fingerprint, null, null),
+          discard,
         );
         if (this.stopped || !this.deps.enabled()) {
           // This device became coordinator meanwhile: it follows nobody.
-          void native.lanDisconnect(connection).catch(() => undefined);
+          if (connection) discard(connection);
+          // Said all the same when it presents alone because nothing answered.
+          else if (!this.stopped) this.setUnreachable(chosen.name);
           return this.later();
         }
-        this.connection = connection;
-        this.connectedTo = chosen.deviceId;
-        return;
+        this.setUnreachable(connection ? null : chosen.name);
+        if (connection) {
+          this.connection = connection;
+          this.connectedTo = chosen.deviceId;
+          const hello = JSON.stringify({ ...this.deps.hello(), token: this.deps.token() });
+          native.lanSend(connection, hello).catch(() => {
+            // Closed before it could be used, and its close went unheard.
+            if (this.connection === connection) this.lost();
+          });
+          return;
+        }
       }
     } catch {
       // Not found or refused: tried again a little later.
     }
     this.later();
+  }
+
+  /** Forgets that a coordinator could not be reached, as once the server says who it is. */
+  clearUnreachable(): void {
+    this.setUnreachable(null);
+  }
+
+  private setUnreachable(name: string | null): void {
+    if (name === this.unreachable_) return;
+    this.unreachable_ = name;
+    this.deps.unreachable?.(name);
   }
 
   private later(): void {

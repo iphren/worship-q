@@ -3,6 +3,8 @@ export const remote = {
   'app.title': 'Worship Q Remote',
 
   'connect.connecting': 'Connecting…',
+  'connect.unreachable':
+    'The presenting computer is on this network but cannot be reached. Its firewall may be blocking Worship Q: ask the operator to check Settings on that computer.',
   'connect.pendingTitle': 'Waiting for approval',
   'connect.pending': 'Ask the operator to approve this device. They will see this code:',
   'connect.offlineTitle': 'Waiting for presentation',

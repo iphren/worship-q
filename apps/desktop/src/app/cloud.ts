@@ -139,6 +139,12 @@ export interface CloudStatus {
   backup: { kind: 'idle' } | { kind: 'running' } | { kind: 'failed'; message: string };
   /** This device's part in the shared live state; null until connected. */
   live: LiveStatus | null;
+  /**
+   * The presenting computer found on the venue network that cannot be reached there, as
+   * when its firewall keeps others out (native apps M3.5); null when there is none, or the
+   * operator dismissed it.
+   */
+  lanUnreachable: string | null;
   /** Browser output links of the workspace (D22). */
   outputs: OutputLink[];
   /**
@@ -368,6 +374,7 @@ export class CloudController {
       state: null,
       backup: { kind: 'idle' },
       live: null,
+      lanUnreachable: null,
       outputs: [],
       credentials: 'ok',
       server: null,
@@ -862,6 +869,7 @@ export class CloudController {
   private stopLive(): void {
     this.relay?.close();
     this.relay = null;
+    this.lanTransport?.clearUnreachable();
     this.lanTransport?.close();
     this.lanTransport = null;
     this.lanHost?.stop();
@@ -1809,6 +1817,11 @@ export class CloudController {
         lastRole = status.role;
         void this.lanHost?.setCoordinating(status.role === 'coordinator');
       }
+      // The server made this computer the coordinator: it has nobody to reach. While it
+      // presents alone, the one it could not reach may still be presenting too.
+      if (status.role === 'coordinator' && !this.offlineCoordinator) {
+        this.lanTransport?.clearUnreachable();
+      }
       if (roleChanged || status.coordinatorId !== lastCoordinator) {
         lastCoordinator = status.coordinatorId;
         // A connection to another coordinator on the LAN would carry its live state here,
@@ -1895,6 +1908,7 @@ export class CloudController {
           knownPeers: () => this.knownPeers(),
           coordinatorId: () => (this.relay?.open ? (link.status.coordinatorId ?? null) : null),
           enabled: () => link.status.role !== 'coordinator' && !this.offlineCoordinator,
+          unreachable: (lanUnreachable) => this.update({ lanUnreachable }),
           events: transportEvents,
         });
     const transports: Transport[] = [this.relay, this.lanTransport].filter(
@@ -1986,6 +2000,11 @@ export class CloudController {
         },
       ],
     });
+  }
+
+  /** Dismisses the notice that the presenting computer cannot be reached (M3.5). */
+  dismissUnreachable(): void {
+    this.update({ lanUnreachable: null });
   }
 
   /** Dismisses the notice that another computer took over the presentation. */

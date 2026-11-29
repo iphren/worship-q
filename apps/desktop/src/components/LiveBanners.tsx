@@ -12,7 +12,7 @@ const DEMOTED_NOTICE_MS = 8000;
  */
 export function LiveBanners() {
   const { cloud, session } = useApp();
-  const { live, relay, state } = useCloud();
+  const { live, relay, state, lanUnreachable } = useCloud();
   const audio = useAudio();
   const demoted = live?.demoted ?? false;
   useEffect(() => {
@@ -36,6 +36,15 @@ export function LiveBanners() {
   return (
     <>
       {hidden}
+      {/* With the server, this computer follows through it: Settings says so instead. */}
+      {lanUnreachable !== null && relay.kind !== 'connected' && (
+        <div className="notice m-0 rounded-none border-x-0 border-t-0 border-amber-500 bg-amber-900/40 text-amber-100">
+          <span className="flex-1">{t('live.lanUnreachable', { name: lanUnreachable })}</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => cloud.dismissUnreachable()}>
+            {t('present.dismiss')}
+          </button>
+        </div>
+      )}
       {lost && (
         <div className="notice m-0 rounded-none border-x-0 border-t-0 border-amber-500 bg-amber-900/40 text-amber-100">
           <span className="flex-1">{t('live.lost')}</span>

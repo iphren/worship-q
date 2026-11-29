@@ -10,6 +10,7 @@ export type WorkspaceSource = Pick<
   RemoteConnection,
   // The connection and approval: state, start and stop, the phone's name.
   | 'state'
+  | 'foundUnreachable'
   | 'subscribe'
   | 'start'
   | 'stop'
