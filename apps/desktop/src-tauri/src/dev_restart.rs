@@ -11,18 +11,19 @@
 //! - on Windows, which cannot replace a process, it runs no app of its own and only
 //!   supervises: it starts the app, and starts it again each time the app asks to reopen.
 //!   It exits when the app really quits, and `tauri dev` then stops as usual.
+//!
+//! The app asks by leaving a file the supervisor named, not by its exit code: on Windows,
+//! WebView2 shutting down can replace the code a process exits with (seen as -1).
 
 // Only Windows dev builds supervise, and phones never reopen this way.
 #![cfg_attr(not(all(desktop, debug_assertions, windows)), allow(dead_code))]
 
 use std::io;
+use std::path::PathBuf;
 use std::process::Command;
 
-/// Asks the supervising process (Windows dev builds) to start the app again. "WQ".
-pub const REOPEN_EXIT_CODE: i32 = 0x5751;
-
-/// Set on the app a supervising process starts.
-const SUPERVISED_ENV: &str = "WORSHIP_Q_DEV_SUPERVISED";
+/// Set on the app a supervising process starts: the file to leave to be started again.
+const SUPERVISED_ENV: &str = "WORSHIP_Q_DEV_REOPEN_FILE";
 
 /// How the app reopens itself.
 #[derive(Debug, PartialEq, Eq)]
@@ -31,7 +32,7 @@ pub enum Reopen {
     NewProcess,
     /// Replaces this process with a fresh copy, keeping its id.
     ReplaceProcess,
-    /// Ends with `REOPEN_EXIT_CODE`, for the supervising process to start the app again.
+    /// Leaves the supervisor's file and quits, for the supervisor to start the app again.
     AskSupervisor,
 }
 
@@ -46,19 +47,26 @@ pub fn plan(dev: bool, unix: bool, supervised: bool) -> Reopen {
     }
 }
 
-/// Runs the app until it quits rather than asks to reopen; returns its exit code.
-pub fn supervise(mut run_app: impl FnMut() -> io::Result<Option<i32>>) -> i32 {
+/// Runs the app until it quits without asking to reopen; returns its exit code.
+/// `asked_to_reopen` tells, once the app has ended, whether it asked, and forgets it.
+pub fn supervise(
+    mut run_app: impl FnMut() -> io::Result<Option<i32>>,
+    mut asked_to_reopen: impl FnMut() -> bool,
+) -> i32 {
     loop {
-        match run_app() {
-            Ok(Some(REOPEN_EXIT_CODE)) => continue,
-            Ok(Some(code)) => return code,
+        let ended = run_app();
+        if asked_to_reopen() {
+            continue;
+        }
+        return match ended {
+            Ok(Some(code)) => code,
             // Ended without a code: killed.
-            Ok(None) => return 1,
+            Ok(None) => 1,
             Err(e) => {
                 eprintln!("failed to start the app: {e}");
-                return 1;
+                1
             }
-        }
+        };
     }
 }
 
@@ -69,61 +77,78 @@ fn this_app() -> io::Result<Command> {
     Ok(command)
 }
 
+/// The file the supervisor named, when this app was started by one.
+fn reopen_file() -> Option<PathBuf> {
+    std::env::var_os(SUPERVISED_ENV).map(PathBuf::from)
+}
+
 /// In a Windows dev build, makes this process the supervisor, which never returns, unless it
 /// is the app a supervisor started.
 #[cfg(all(desktop, debug_assertions, windows))]
 pub fn supervise_unless_supervised() {
-    if std::env::var_os(SUPERVISED_ENV).is_some() {
+    if reopen_file().is_some() {
         return;
     }
-    let code = supervise(|| {
-        this_app()?
-            .env(SUPERVISED_ENV, "1")
-            .status()
-            .map(|status| status.code())
-    });
+    let file = std::env::temp_dir().join(format!("worship-q-dev-reopen-{}", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let code = supervise(
+        || {
+            this_app()?
+                .env(SUPERVISED_ENV, &file)
+                .status()
+                .map(|status| status.code())
+        },
+        || std::fs::remove_file(&file).is_ok(),
+    );
     std::process::exit(code);
 }
 
 /// Reopens the app, in the open workspace as written in the registry.
 #[cfg(desktop)]
-pub fn reopen(app: &tauri::AppHandle) -> ! {
-    let how = plan(
-        cfg!(debug_assertions),
-        cfg!(unix),
-        std::env::var_os(SUPERVISED_ENV).is_some(),
-    );
-    if how == Reopen::NewProcess {
-        app.restart();
+pub fn reopen(app: &tauri::AppHandle) {
+    let file = reopen_file();
+    match plan(cfg!(debug_assertions), cfg!(unix), file.is_some()) {
+        Reopen::NewProcess => app.restart(),
+        Reopen::ReplaceProcess => {
+            app.cleanup_before_exit();
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                // Returns only on failure. Files and sockets are closed on exec, so the new
+                // copy can take the database, the overlay port and the instance lock.
+                let error = match this_app() {
+                    Ok(mut command) => command.exec(),
+                    Err(e) => e,
+                };
+                eprintln!("failed to reopen the app: {error}");
+            }
+            app.restart();
+        }
+        Reopen::AskSupervisor => {
+            let Some(file) = file else { app.restart() };
+            if let Err(e) = std::fs::write(&file, b"") {
+                eprintln!("failed to ask to reopen the app: {e}");
+                app.restart();
+            }
+            // Closes the windows and their web views before the process ends.
+            app.exit(0);
+        }
     }
-    app.cleanup_before_exit();
-    #[cfg(unix)]
-    if how == Reopen::ReplaceProcess {
-        use std::os::unix::process::CommandExt;
-        // Returns only on failure. Files and sockets are closed on exec, so the new copy
-        // can take the database, the overlay port and the instance lock.
-        let error = match this_app() {
-            Ok(mut command) => command.exec(),
-            Err(e) => e,
-        };
-        eprintln!("failed to reopen the app: {error}");
-        app.restart();
-    }
-    std::process::exit(REOPEN_EXIT_CODE);
 }
 
 /// Phones and tablets have no `tauri dev` desktop process to keep.
 #[cfg(not(desktop))]
-pub fn reopen(app: &tauri::AppHandle) -> ! {
+pub fn reopen(app: &tauri::AppHandle) {
     app.restart();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
 
-    /// The bug: a dev build reopened through `AppHandle::restart`, which ends the process
-    /// `tauri dev` launched, so `tauri dev` stopped the dev server under the new copy.
+    /// The first bug: a dev build reopened through `AppHandle::restart`, which ends the
+    /// process `tauri dev` launched, so `tauri dev` stopped the dev server under the new copy.
     #[test]
     fn a_dev_build_never_reopens_by_ending_the_process_tauri_dev_waits_on() {
         for unix in [true, false] {
@@ -144,21 +169,65 @@ mod tests {
         }
     }
 
+    /// The second bug: on Windows the app asked to reopen by its exit code, which WebView2
+    /// shutting down replaced with -1, so the supervisor quit and `tauri dev` with it.
     #[test]
-    fn the_supervisor_outlives_reopens_and_ends_when_the_app_quits() {
-        let mut runs = vec![Ok(Some(REOPEN_EXIT_CODE)), Ok(Some(REOPEN_EXIT_CODE)), Ok(Some(3))]
-            .into_iter();
-        let mut started = 0;
-        let code = supervise(|| {
-            started += 1;
-            runs.next().unwrap()
-        });
-        assert_eq!((started, code), (3, 3));
+    fn the_supervisor_reopens_the_app_whatever_code_it_ends_with() {
+        let codes = [0x5751, -1, 0, 3];
+        let started = Cell::new(0);
+        let code = supervise(
+            || {
+                started.set(started.get() + 1);
+                Ok(Some(codes[started.get() - 1]))
+            },
+            // Asked to reopen the first three times.
+            || started.get() < 4,
+        );
+        assert_eq!((started.get(), code), (4, 3));
     }
 
     #[test]
     fn the_supervisor_ends_when_the_app_is_killed_or_cannot_start() {
-        assert_eq!(supervise(|| Ok(None)), 1);
-        assert_eq!(supervise(|| Err(io::Error::other("missing"))), 1);
+        assert_eq!(supervise(|| Ok(None), || false), 1);
+        assert_eq!(supervise(|| Err(io::Error::other("missing")), || false), 1);
+    }
+
+    /// With a real file and real processes, as the Windows supervisor runs.
+    #[test]
+    fn the_supervisor_follows_the_file_the_app_leaves() {
+        let file =
+            std::env::temp_dir().join(format!("worship-q-dev-reopen-test-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let started = Cell::new(0);
+        let code = supervise(
+            || {
+                started.set(started.get() + 1);
+                // The app leaves the file the first two times, ending with -1 as on Windows.
+                let asks = started.get() <= 2;
+                let script = if asks {
+                    format!("echo > \"{}\" && exit 255", file.display())
+                } else {
+                    "exit 0".to_string()
+                };
+                shell(&script).status().map(|status| status.code())
+            },
+            || std::fs::remove_file(&file).is_ok(),
+        );
+        assert_eq!((started.get(), code), (3, 0));
+        assert!(!file.exists());
+    }
+
+    fn shell(script: &str) -> Command {
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("cmd");
+            command.arg("/C");
+            command
+        } else {
+            let mut command = Command::new("sh");
+            command.arg("-c");
+            command
+        };
+        command.arg(script);
+        command
     }
 }
