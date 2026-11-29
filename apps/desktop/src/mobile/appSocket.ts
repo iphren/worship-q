@@ -26,7 +26,10 @@ export interface Ways {
 export interface Target {
   /** The relay's address, or null for a workspace reached only on the venue network. */
   relayUrl: string | null;
-  /** What the devices advertise on the venue network: the workspace's server identifier. */
+  /**
+   * What the devices advertise on the venue network: a church workspace's server identifier,
+   * or a local workspace's permanent one (N22).
+   */
   workspace: string;
   /** The only devices this phone trusts on the venue network (N30). */
   trusted: RemoteDevice[];

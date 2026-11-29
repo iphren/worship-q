@@ -1,7 +1,7 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 broken down** (§4, 28 November 2026); later milestones are broken down when M3 is done.
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 under way** (§4) on the `m3-local-venue` branch: M3.1, M3.2 and M3.6 written, waiting for the device checks; later milestones are broken down when M3 is done.
 **Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11).
 
 ## 1. How to read this
@@ -129,7 +129,9 @@ Each task, or a few small ones together, is a pull request. The desktop and the 
 ### Decisions for M3 (proposed)
 
 - **P: The permanent identifier is the workspace record's own identifier** (N22), not a new column. Existing local workspaces need no migration. A workspace that joins a church stops being local, and its invitations stop carrying `l`.
-- **P: A local workspace has its own device identifier for the venue network,** made once on the computer and kept with the workspace's settings, so the LAN does not depend on the public server's.
+- **P: A local workspace has its own device identifier for the venue network,** made once on the computer and kept with the workspace's settings, so the LAN does not depend on the public server's. As written (M3.1): the computer keeps using the public server's device identifier while it has one, since the relay names devices by it, and its own otherwise. Phones trust the computer by its certificate fingerprint, not its identifier, so the change when the public server forgets the workspace does not matter to them; the live link starts again with the new one.
+- **As written (M3.2): the public server is never told where a local workspace's computer is on its network.** Its hello carries no venue-network addresses.
+- **As written (M3.6): an invitation naming a known local workspace from a device the phone does not trust for it replaces the entry under a new identifier,** so the grant kept for the old one is never sent to it, and it asks for approval. Trusted means the same server and workspace, or a fingerprint the phone already trusts for that workspace.
 - **P: An invitation from a local workspace with no internet is always a router link** (`l`, `i`, `f`, `a`, `p`), even while the desktop's router links are switched off (N15): there is no server to link to. Until the app is released only the in-app scanner reads it, and the spike showed a camera scan opens the installed app with no internet.
 - **P: A church workspace with no internet keeps its direct link** with the LAN hints while router links are off. A phone's browser cannot use it with no internet, so the dialog says to scan it with the Worship Q app.
 

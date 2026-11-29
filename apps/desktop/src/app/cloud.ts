@@ -103,6 +103,7 @@ import {
   syncTarget,
   type Service,
 } from './publicServer';
+import { liveAtLaunch, liveDeviceId, venueWorkspaceId } from './localWorkspace';
 import { t } from '@worship-q/i18n/desktop';
 
 const SYNC_EVERY_MS = 60_000;
@@ -273,7 +274,7 @@ export class CloudController {
       readyVideos = ready;
     });
     this.obs = new ObsShare({
-      deviceId: () => this.state?.deviceId ?? '',
+      deviceId: () => this.deviceId,
       deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
     });
     shareObsWithPhones(this.obs, this.host);
@@ -317,7 +318,7 @@ export class CloudController {
       // Asked while this constructor runs, before the status exists.
       recordsOffered: () =>
         (this.status_ as CloudStatus | undefined)?.server?.records?.audio ?? null,
-      deviceId: () => this.state?.deviceId ?? '',
+      deviceId: () => this.deviceId,
       deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
       chosenInput: () => deviceSettings.get().audioInput,
       inputMoved: (device) => deviceSettings.set({ audioInput: device }),
@@ -367,6 +368,16 @@ export class CloudController {
 
   get status(): CloudStatus {
     return this.status_;
+  }
+
+  /** This computer in the live link and on the venue network (M3.1). */
+  private get deviceId(): string {
+    return liveDeviceId(this.state);
+  }
+
+  /** The workspace on the venue network: the church's, or a local one's permanent (M3.1). */
+  private get venueWorkspaceId(): string {
+    return venueWorkspaceId(this.state, this.session.workspace.id);
   }
 
   /** True once this computer joined a church workspace. */
@@ -450,10 +461,29 @@ export class CloudController {
     await this.startPublic();
   }
 
-  /** The public server's side of a running app: the relay, without synchronization (M3.7). */
+  /**
+   * The public server's side of a running app: the relay, without synchronization (M3.7).
+   * A local workspace already serving the venue network without it starts again with the
+   * relay, as its device identifier becomes the public server's (M3.2).
+   */
   private async startPublic(): Promise<void> {
-    if (this.link) return;
-    this.lan = null;
+    if (this.link && this.relay) return;
+    await this.startLocal();
+  }
+
+  /**
+   * A local workspace's live link (M3.2): this computer coordinates and serves the venue
+   * network, with or without the internet, and the public server's relay joins when the
+   * workspace has one. Started again from the start when already running.
+   */
+  private async startLocal(): Promise<void> {
+    if (this.connected || this.session.isViewer) return;
+    if (!this.state?.localDeviceId) {
+      await this.syncStore.setState({ localDeviceId: crypto.randomUUID() });
+      await this.refreshState();
+    }
+    this.endLive();
+    this.lan = await native.lanStatus().catch(() => null);
     await this.startLive({ public: true });
   }
 
@@ -747,12 +777,16 @@ export class CloudController {
       // A workspace that used the public server reconnects at launch, so its phones come
       // back; one that never did makes no request until a feature needs it (M3.6).
       const atLaunch = this.state ? publicAtLaunch(this.state, this.session.isViewer) : 'none';
-      if (atLaunch === 'connect') {
-        await this.startPublic().catch(console.error);
-      } else if (atLaunch === 'forget') {
+      if (atLaunch === 'forget') {
         // Its token is gone (the keychain entry was removed): joined again when needed.
         await this.forgetPublic();
       }
+      // Either way it serves the venue network, so phones on it need no internet (M3.2).
+      const live = liveAtLaunch(
+        this.state ?? { joinedAt: null, deviceToken: null },
+        this.session.isViewer,
+      );
+      if (live === 'local') await this.startLocal().catch(console.error);
       return;
     }
     await this.checkFonts();
@@ -790,7 +824,20 @@ export class CloudController {
     this.host.dispose();
   }
 
-  /** Ends the live link and its connections, as before `startLive`; the content stays. */
+  /**
+   * Ends the live link and forgets presenting alone, so `startLive` can start again from the
+   * beginning, as when a local workspace's device identifier changes (M3.2). What is on
+   * screen stays: the next coordinator carries on from the session. Phones reconnect with
+   * their grants.
+   */
+  private endLive(): void {
+    this.stopLive();
+    window.clearTimeout(this.offlineTimer);
+    this.offlineCoordinator = false;
+    this.lanPhones.clear();
+  }
+
+  /** Ends the live link's connections, as before `startLive`; the content stays. */
   private stopLive(): void {
     this.relay?.close();
     this.relay = null;
@@ -1068,10 +1115,9 @@ export class CloudController {
     const fromPublic = this.service?.kind === 'public';
     await this.protectCredentials();
     await this.refreshState();
-    if (fromPublic) {
-      this.stopLive();
-      if (this.state?.server) await this.negotiate(this.state.server);
-    }
+    // A local workspace's venue network stops too: the church's starts after the reload.
+    this.endLive();
+    if (fromPublic && this.state?.server) await this.negotiate(this.state.server);
     return {
       workspaceName: workspace.name,
       churchEmpty: workspace.contentId === null,
@@ -1420,7 +1466,7 @@ export class CloudController {
     if (!status) return null;
     if (status.role === 'coordinator' && this.lan && this.lan.addresses.length > 0) {
       return {
-        deviceId: this.state?.deviceId ?? '',
+        deviceId: this.deviceId,
         name: this.state?.deviceName ?? '',
         fingerprint: this.lan.fingerprint,
         addresses: this.lan.addresses,
@@ -1439,7 +1485,7 @@ export class CloudController {
       this.lanHost && this.lan && this.lan.addresses.length > 0
         ? [
             {
-              deviceId: this.state?.deviceId ?? '',
+              deviceId: this.deviceId,
               name: this.state?.deviceName ?? t('app.thisComputer'),
               fingerprint: this.lan.fingerprint,
               addresses: this.lan.addresses,
@@ -1578,8 +1624,9 @@ export class CloudController {
 
   /**
    * The shared live state: the relay, the venue network, the live link and the reports to
-   * the church server. On the public server (`public`), the relay alone: one computer is its
-   * own coordinator, and nothing is backed up, reported or logged there (M3.7).
+   * the church server. For a local workspace (`public`), one computer is its own coordinator
+   * and serves the venue network, with the public server's relay once it joined one, and
+   * nothing is backed up, reported or logged there (M3.7, native apps M3.2).
    */
   private async startLive(options: { public?: boolean } = {}): Promise<void> {
     const isPublic = options.public === true;
@@ -1673,15 +1720,21 @@ export class CloudController {
       token: this.state?.deviceToken ?? '',
       capabilities: this.capabilities(),
       role: this.session.isViewer ? 'viewer' : 'operator',
-      lan: this.lan
-        ? { fingerprint: this.lan.fingerprint, addresses: this.lan.addresses, port: this.lan.port }
-        : null,
+      // The public server is never told where this computer is on its network (M3.2).
+      lan:
+        this.lan && !isPublic
+          ? {
+              fingerprint: this.lan.fingerprint,
+              addresses: this.lan.addresses,
+              port: this.lan.port,
+            }
+          : null,
       live: this.link?.presence() ?? null,
     });
     const link = new LiveLink({
       session: this.session,
       host: this.host,
-      deviceId: () => this.state?.deviceId ?? '',
+      deviceId: () => this.deviceId,
       deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
       capabilities: () => this.capabilities(),
       // The coordinator's messages reach followers both ways; a follower's go the active way.
@@ -1745,34 +1798,32 @@ export class CloudController {
     this.update({ live: link.status });
 
     // The coordinator's side of the venue network: a relay room over the connections the
-    // native core accepts (plan M5.3, M6.3). A public workspace has one computer, and its
-    // phones come through the public server: no venue network (M3.7).
-    this.lanHost = isPublic
-      ? null
-      : new LanHost({
-          workspaceId: () => this.state?.workspaceServerId ?? '',
-          deviceId: () => this.state?.deviceId ?? '',
-          deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
-          hello,
-          onMessage: (message) => {
-            switch (message.type) {
-              case 'ready':
-                link.setLanPeers(this.lanHost?.peers ?? []);
-                return;
-              case 'peer':
-                link.receive(message);
-                return;
-              case 'message':
-                this.lanPhones.add(message.from);
-                void this.host.message(message.from, message.data);
-                return;
-              case 'left':
-                this.lanPhones.delete(message.from);
-                this.host.left(message.from);
-                return;
-            }
-          },
-        });
+    // native core accepts (plan M5.3, M6.3). A local workspace has one computer, which
+    // serves its phones on the venue network too, with or without the internet (M3.2).
+    this.lanHost = new LanHost({
+      workspaceId: () => this.venueWorkspaceId,
+      deviceId: () => this.deviceId,
+      deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
+      hello,
+      onMessage: (message) => {
+        switch (message.type) {
+          case 'ready':
+            link.setLanPeers(this.lanHost?.peers ?? []);
+            return;
+          case 'peer':
+            link.receive(message);
+            return;
+          case 'message':
+            this.lanPhones.add(message.from);
+            void this.host.message(message.from, message.data);
+            return;
+          case 'left':
+            this.lanPhones.delete(message.from);
+            this.host.left(message.from);
+            return;
+        }
+      },
+    });
     await this.lanHost?.start().catch(() => undefined);
 
     const transportEvents = {
@@ -1781,37 +1832,41 @@ export class CloudController {
       message: (kind: TransportKind, message: RelayToDesktop) =>
         this.transports?.received(kind, message),
     };
-    this.relay = new RelayTransport({
-      url: () => `${(this.state?.server ?? '').replace(/^http/, 'ws')}/api/v1/coordinator`,
-      hello,
-      events: {
-        ...transportEvents,
-        open: (kind) => {
-          // Back online after presenting alone. The hello said so, and the server has
-          // settled the role already: back to this device, or to an older live state (D14).
-          this.offlineCoordinator = false;
-          this.transports?.opened(kind);
-          void this.recheckProtocol();
-        },
-        close: (kind) => {
-          // Phones on the venue network stay; those that came through the server come back
-          // with their grants when it is reachable again.
-          this.host.forget((connection) => !this.lanPhones.has(connection));
-          this.transports?.closed(kind);
-          this.considerOffline();
-        },
-        status: (relay) => {
-          this.update({ relay });
-          // The public server forgot this workspace (S4): a new one, by itself.
-          if (isPublic && relay.kind === 'unauthorized') void this.publicTokenRefused();
-        },
-      },
-    });
+    // A local workspace has a relay once it joined the public server (M3.2).
+    this.relay = !this.service
+      ? null
+      : new RelayTransport({
+          url: () => `${(this.state?.server ?? '').replace(/^http/, 'ws')}/api/v1/coordinator`,
+          hello,
+          events: {
+            ...transportEvents,
+            open: (kind) => {
+              // Back online after presenting alone. The hello said so, and the server has
+              // settled the role already: back to this device, or to an older live state
+              // (D14).
+              this.offlineCoordinator = false;
+              this.transports?.opened(kind);
+              void this.recheckProtocol();
+            },
+            close: (kind) => {
+              // Phones on the venue network stay; those that came through the server come
+              // back with their grants when it is reachable again.
+              this.host.forget((connection) => !this.lanPhones.has(connection));
+              this.transports?.closed(kind);
+              this.considerOffline();
+            },
+            status: (relay) => {
+              this.update({ relay });
+              // The public server forgot this workspace (S4): a new one, by itself.
+              if (isPublic && relay.kind === 'unauthorized') void this.publicTokenRefused();
+            },
+          },
+        });
     // The follower's side of the venue network: the coordinator found by mDNS (plan M5.5).
     this.lanTransport = isPublic
       ? null
       : new LanTransport({
-          workspaceId: () => this.state?.workspaceServerId ?? '',
+          workspaceId: () => this.venueWorkspaceId,
           token: () => this.state?.deviceToken ?? '',
           hello,
           knownPeers: () => this.knownPeers(),
@@ -1819,9 +1874,9 @@ export class CloudController {
           enabled: () => link.status.role !== 'coordinator' && !this.offlineCoordinator,
           events: transportEvents,
         });
-    const transports: Transport[] = this.lanTransport
-      ? [this.relay, this.lanTransport]
-      : [this.relay];
+    const transports: Transport[] = [this.relay, this.lanTransport].filter(
+      (transport): transport is RelayTransport | LanTransport => transport !== null,
+    );
     this.transports = new TransportSwitch(transports, {
       open: (kind) => link.connected(kind),
       close: () => link.disconnected(),
@@ -1843,10 +1898,13 @@ export class CloudController {
         }
       },
     });
-    this.relay.start();
+    this.relay?.start();
     this.lanTransport?.start();
-    // One computer on the public server presents on its own already; nothing to wait for.
-    if (!isPublic) this.considerOffline();
+    // A local workspace's one computer presents at once, with or without the public server,
+    // which would only say so too; a church's once neither the relay nor a coordinator on
+    // the venue network has answered for a while.
+    if (isPublic) this.presentOffline();
+    else this.considerOffline();
   }
 
   private sendToPhone(to: string | undefined, data: HostToRemote): void {
@@ -1887,11 +1945,11 @@ export class CloudController {
     if (!link || this.offlineCoordinator || this.session.isViewer) return;
     window.clearTimeout(this.offlineTimer);
     this.offlineCoordinator = true;
-    const deviceId = this.state?.deviceId ?? '';
+    const deviceId = this.deviceId;
     link.connected('lan');
     link.receive({
       type: 'ready',
-      workspaceId: this.state?.workspaceServerId ?? '',
+      workspaceId: this.venueWorkspaceId,
       deviceId,
       coordinator: true,
       coordinatorName: this.state?.deviceName ?? null,

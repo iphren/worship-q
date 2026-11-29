@@ -18,8 +18,14 @@ type Notice = 'not-invitation' | 'no-camera' | null;
 function openText(text: string): RemoteEntry | null {
   const scanned = readScanned(text);
   if (!scanned) return null;
-  const { list, entry } = openInvitation(listStore.list, scanned, () => crypto.randomUUID());
+  const { list, entry, replaced } = openInvitation(listStore.list, scanned, () =>
+    crypto.randomUUID(),
+  );
   listStore.set(list);
+  // The grant for the entry it replaced is not this device's to use (N22).
+  if (replaced) {
+    void native.keychainDelete(grantAccount({ ...entry, id: replaced })).catch(console.error);
+  }
   return entry;
 }
 

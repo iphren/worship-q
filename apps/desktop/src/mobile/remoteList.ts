@@ -70,16 +70,55 @@ function invitationDevices(scanned: ScannedInvitation): RemoteDevice[] {
 }
 
 /**
+ * Whether an invitation comes from the workspace the entry knows (N22): the same server and
+ * workspace, or, for a local workspace whose server identifier changed, a device this phone
+ * already trusts for it. Anyone could make a link naming a known permanent identifier.
+ */
+function trustedInvitation(entry: RemoteEntry, scanned: ScannedInvitation): boolean {
+  if (
+    scanned.serverUrl !== undefined &&
+    entry.serverUrl === scanned.serverUrl &&
+    entry.workspace === scanned.workspace
+  ) {
+    return true;
+  }
+  const fingerprint = scanned.lan?.fingerprint.toUpperCase();
+  return (
+    fingerprint !== undefined &&
+    entry.devices.some((device) => device.fingerprint.toUpperCase() === fingerprint)
+  );
+}
+
+/**
  * Opens an invitation (N13): an entry already on the list opens with no request unless its
  * access ended, when it asks again with this invitation; otherwise a new entry is added.
+ * An invitation naming a known local workspace from a device the phone does not trust for
+ * it takes the entry's place under a new identifier, so the grant kept for the old one is
+ * never sent, and it asks for approval (N22); `replaced` is the identifier it had.
  * Returns the list and the entry to open.
  */
 export function openInvitation(
   list: RemoteList,
   scanned: ScannedInvitation,
   newId: () => string,
-): { list: RemoteList; entry: RemoteEntry; added: boolean } {
+): { list: RemoteList; entry: RemoteEntry; added: boolean; replaced?: string } {
   const known = findEntry(list, scanned);
+  if (known && !trustedInvitation(known, scanned)) {
+    const entry: RemoteEntry = {
+      ...known,
+      id: newId(),
+      serverUrl: scanned.serverUrl ?? null,
+      workspace: scanned.workspace ?? null,
+      devices: invitationDevices(scanned),
+      presenting: false,
+      invite: scanned.invite,
+      ended: false,
+    };
+    const entries = list.entries.map((candidate) =>
+      candidate.id === known.id ? entry : candidate,
+    );
+    return { list: { ...list, entries }, entry, added: false, replaced: known.id };
+  }
   if (known) {
     const entry: RemoteEntry = {
       ...known,
@@ -137,6 +176,14 @@ export function lastOpened(list: RemoteList): RemoteEntry | null {
     }
   }
   return best;
+}
+
+/**
+ * What the entry's devices advertise on the venue network: a local workspace's permanent
+ * identifier (N22), which the public server cannot change, else the server's.
+ */
+export function venueId(entry: RemoteEntry): string {
+  return entry.local ?? entry.workspace ?? '';
 }
 
 /** The relay a phone uses for the entry; null for a local workspace with no internet. */
