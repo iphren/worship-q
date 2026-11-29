@@ -476,7 +476,8 @@ export class LiveLink {
     }
   }
 
-  private sendCommand(command: OperatorCommand): void {
+  /** Sends a command to the coordinator, and returns the identifier it goes with. */
+  private sendCommand(command: OperatorCommand): string {
     const origin: CommandOrigin = {
       kind: 'operator',
       deviceId: this.deps.deviceId(),
@@ -485,7 +486,10 @@ export class LiveLink {
     const id = this.newId();
     const send = () => this.toCoordinator(this.follower.command(id, origin, command));
     const { syncContent } = this.deps;
-    if (!this.outgoing && (command.type !== 'addItem' || !syncContent)) return send();
+    if (!this.outgoing && (command.type !== 'addItem' || !syncContent)) {
+      send();
+      return id;
+    }
     // The song may have been made here a moment ago, as an upload is (U16): the coordinator
     // refuses a song it does not have, so it is sent to the church instance first. Commands
     // after it wait, so they arrive in the order given.
@@ -498,6 +502,7 @@ export class LiveLink {
         if (this.outgoing === sending) this.outgoing = null;
       });
     this.outgoing = sending;
+    return id;
   }
 
   /** Takes content from the church instance when an add names a song this computer lacks. */

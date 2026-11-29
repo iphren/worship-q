@@ -17,7 +17,7 @@ import {
   type RemoteSongResult,
   type RemoteView,
 } from '@worship-q/protocol';
-import { ControlIcon, ItemBadgeMark, ItemIcon, Marquee } from '@worship-q/ui';
+import { ControlIcon, ItemBadgeMark, ItemIcon, Marquee, useScrub } from '@worship-q/ui';
 import {
   useEffect,
   useLayoutEffect,
@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { PassageColumns, PhoneBible } from './Bible';
 import { phoneDelayText, phoneListenText } from './audio';
+import { remoteVideoPosition } from './connection';
 import { usePhone } from './context';
 import { LanguageButton } from './Language';
 import { formatDate, t, type MessageKey } from '@worship-q/i18n/remote';
@@ -670,23 +671,17 @@ function VideoBar(props: {
   view: RemoteView;
 }) {
   const { connection } = usePhone();
-  const { video, connected, view } = props;
+  const { connected, view } = props;
+  const video = connection.video ?? props.video;
   const [now, setNow] = useState(() => Date.now());
-  const [dragging, setDragging] = useState<number | null>(null);
+  const { dragging, scrubProps } = useScrub((seconds) => connection.videoSeek({ seconds }));
   useEffect(() => {
     if (!video.playing) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [video.playing]);
-  const elapsed = video.playing ? Math.max(0, (now - Date.parse(video.at)) / 1000) : 0;
   const seekable = video.durationSeconds > 0;
-  const position =
-    dragging ??
-    (seekable
-      ? Math.min(video.durationSeconds, video.position + elapsed)
-      : video.position + elapsed);
-  const seek = (seconds: number) =>
-    connection.send({ type: 'videoSeek', itemId: video.itemId, seconds });
+  const position = dragging ?? remoteVideoPosition(video, now);
   const button =
     'flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-slate-800 px-2.5 active:scale-95 disabled:opacity-40';
   return (
@@ -696,7 +691,7 @@ function VideoBar(props: {
           className={button}
           disabled={!connected}
           aria-label={t('video.back')}
-          onClick={() => seek(position - 10)}
+          onClick={() => connection.videoSeek({ by: -10 })}
         >
           <ControlIcon name="back10" className="h-6 w-6" />
         </button>
@@ -719,7 +714,7 @@ function VideoBar(props: {
           className={button}
           disabled={!connected}
           aria-label={t('video.forward')}
-          onClick={() => seek(position + 10)}
+          onClick={() => connection.videoSeek({ by: 10 })}
         >
           <ControlIcon name="forward10" className="h-6 w-6" />
         </button>
@@ -759,11 +754,7 @@ function VideoBar(props: {
             step={0.5}
             disabled={!connected}
             value={Math.min(position, video.durationSeconds)}
-            onChange={(event) => setDragging(Number(event.target.value))}
-            onPointerUp={() => {
-              if (dragging !== null) seek(dragging);
-              setDragging(null);
-            }}
+            {...scrubProps}
           />
         )}
       </div>

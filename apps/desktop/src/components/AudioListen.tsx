@@ -2,12 +2,14 @@
  * Live audio on the Present page (live audio plan §3; task breakdown M2.11, M3.3, M3.6,
  * M3.7): which computer broadcasts, and **Listen** on every other desktop, with its status,
  * the delay figure and the path. On the sending computer, its own status and listeners.
- * Nothing at all when nothing is broadcast.
+ * Each has a button for its audio device: where **Listen** plays, or the input. Nothing at
+ * all when nothing is broadcast.
  */
 import { useRef } from 'react';
 import { useApp, useAudio, useAudioListen } from '../app/context';
 import { t } from '@worship-q/i18n/desktop';
 import { Marquee } from '@worship-q/ui';
+import { AudioDeviceButton } from './AudioDeviceButton';
 import { Icon } from './Icon';
 import { broadcastStatusText, broadcastTone, delayText, listenStatusText } from './audioText';
 import { useInputLevel } from './useInputLevel';
@@ -55,6 +57,7 @@ export function AudioPanel() {
       >
         {line}
       </Marquee>
+      {cloud.listen && <AudioDeviceButton kind="audioMonitor" />}
       {cloud.listen && (
         <button
           type="button"
@@ -93,15 +96,28 @@ function BroadcastBanner() {
     fill.style.transform = `scaleX(${next})`;
   });
   return (
-    <p className="relative mb-3 flex items-center gap-2 overflow-hidden rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-400">
-      <span ref={fillRef} className={FILL} style={{ transform: 'scaleX(0)' }} aria-hidden="true" />
-      <span
-        className={`relative inline-block h-2 w-2 shrink-0 rounded-full ${DOT[broadcastTone(shared)]}`}
-        aria-hidden="true"
-      />
-      <Marquee className="relative min-w-0 flex-1">
-        {t('listen.broadcasting')} · {broadcastStatusText(shared)}
-      </Marquee>
-    </p>
+    <div className="mb-3 text-xs">
+      <div className="relative flex items-center gap-2 overflow-hidden rounded-md border border-slate-700 px-3 py-2 text-slate-400">
+        <span
+          ref={fillRef}
+          className={FILL}
+          style={{ transform: 'scaleX(0)' }}
+          aria-hidden="true"
+        />
+        <span
+          className={`relative inline-block h-2 w-2 shrink-0 rounded-full ${DOT[broadcastTone(shared)]}`}
+          aria-hidden="true"
+        />
+        <Marquee className="relative min-w-0 flex-1">
+          {t('listen.broadcasting')} · {broadcastStatusText(shared)}
+        </Marquee>
+        <AudioDeviceButton kind="audioInput" />
+      </div>
+      {shared.pickFailed && (
+        <p className="mt-1 text-amber-300" role="status">
+          {t('audio.pickFailed')}
+        </p>
+      )}
+    </div>
   );
 }

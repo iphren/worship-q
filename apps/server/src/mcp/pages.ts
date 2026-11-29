@@ -11,6 +11,9 @@ const STRINGS = {
     consentTitle: 'Connect an AI assistant',
     consentLead: '{client} wants to read and change run sheets and songs as {email}.',
     redirect: 'After you allow it, you return to {host}.',
+    clientFrom: 'Its details come from {host}.',
+    loopbackWarning:
+      'This assistant returns to an address on this device ({host}). Allow it only if you started connecting it on this device yourself.',
     workspaces: 'It will reach these workspaces:',
     allWorkspaces: 'Every workspace, including new ones',
     noWorkspaces: 'No workspaces yet. An administrator can give you some.',
@@ -35,6 +38,9 @@ const STRINGS = {
     consentTitle: '连接 AI 助手',
     consentLead: '{client} 想以 {email} 的身份查看和修改流程表与诗歌。',
     redirect: '允许后，你将返回 {host}。',
+    clientFrom: '它的信息来自 {host}。',
+    loopbackWarning:
+      '这个助手会返回到这台设备上的地址（{host}）。只有在你自己在这台设备上开始连接它时才允许。',
     workspaces: '它能访问这些工作区：',
     allWorkspaces: '所有工作区，包括新建的',
     noWorkspaces: '还没有工作区。管理员可以为你添加。',
@@ -58,6 +64,9 @@ const STRINGS = {
     consentTitle: '連接 AI 助手',
     consentLead: '{client} 想以 {email} 的身分檢視和修改流程表與詩歌。',
     redirect: '允許後，你將返回 {host}。',
+    clientFrom: '它的資訊來自 {host}。',
+    loopbackWarning:
+      '這個助手會返回到這台裝置上的位址（{host}）。只有在你自己在這台裝置上開始連接它時才允許。',
     workspaces: '它能存取這些工作區：',
     allWorkspaces: '所有工作區，包括新建立的',
     noWorkspaces: '還沒有工作區。管理員可以為你加入。',
@@ -130,6 +139,7 @@ strong { color: var(--text); }
 ul { padding-left: 1.25rem; }
 .actions { display: flex; gap: .75rem; margin-top: 1.5rem; }
 button { font: inherit; padding: .6rem 1.2rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.warn { color: #b45309; }
 button[value="allow"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 </style>
 </head>
@@ -158,8 +168,12 @@ export function consentPage(
   language: PageLanguage,
   input: {
     client: string;
+    /** For a client known by its metadata document: the host it came from. */
+    clientHost?: string | null;
     email: string;
     redirectHost: string;
+    /** The assistant returns to an address on this device, which anyone's app could claim. */
+    loopback?: boolean;
     allWorkspaces: boolean;
     workspaces: string[];
     authorizationId: string;
@@ -175,6 +189,8 @@ export function consentPage(
     language,
     say(language, 'consentTitle'),
     `<p>${say(language, 'consentLead', { client: input.client, email: input.email })}</p>
+${input.clientHost ? `<p>${say(language, 'clientFrom', { host: input.clientHost })}</p>` : ''}
+${input.loopback ? `<p class="warn">${say(language, 'loopbackWarning', { host: input.redirectHost })}</p>` : ''}
 <p>${say(language, 'workspaces')}</p>
 <ul>${workspaces}</ul>
 <p>${say(language, 'can')}</p>

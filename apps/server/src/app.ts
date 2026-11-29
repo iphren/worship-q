@@ -61,6 +61,7 @@ import { z } from 'zod';
 import { registerAdminRoutes } from './admin';
 import { registerMcpRoutes } from './mcp/route';
 import { resourceUrl } from './mcp/oauth';
+import type { ClientMetadata } from './mcp/clientMetadata';
 import { BibleError, versionInfo, type Bible } from './bible';
 import { DECK_EXTENSIONS, type ConvertedDeck } from './decks/convert';
 import { churchFilesDir, findFile, workspaceFilesDir } from './files';
@@ -135,6 +136,8 @@ export interface ServerConfig {
    * when sign-in is configured, and never in public mode.
    */
   mcp?: boolean;
+  /** How assistants' Client ID Metadata Documents are fetched; for tests. */
+  mcpClientMetadata?: ClientMetadata;
   /** Days a deleted item keeps its files (D34). */
   retentionDays?: number;
   /** Whether the retention sweep runs on a timer; off in tests. */
@@ -1420,6 +1423,7 @@ export async function buildServer(config: ServerConfig) {
           oidc: config.oidc,
           publicUrl: config.oidc.config.publicUrl,
           name: config.name,
+          clientMetadata: config.mcpClientMetadata,
         })
       : null;
   await registerAdminRoutes(app, {

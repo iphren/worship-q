@@ -1,5 +1,10 @@
-import { DEFAULT_EXPIRY_MS } from '@worship-q/live-state';
-import { DEFAULT_BACKGROUND_ID, type OutputFrame, type Passage } from '@worship-q/protocol';
+import { COORDINATOR_SILENCE_MS, DEFAULT_EXPIRY_MS, videoPosition } from '@worship-q/live-state';
+import {
+  DEFAULT_BACKGROUND_ID,
+  type OperatorCommand,
+  type OutputFrame,
+  type Passage,
+} from '@worship-q/protocol';
 import { Store } from '@worship-q/store';
 import {
   createTestEnv,
@@ -565,7 +570,7 @@ describe('adding at a place (media uploads U16, U17)', () => {
 
   it('sends the place to the coordinator from a follower', async () => {
     const sent: unknown[] = [];
-    session.follow({ send: (command) => sent.push(command) });
+    session.follow({ send: (command) => void sent.push(command) });
     const first = await itemOf(0);
     await session.addSong(SUNDAY, c.id, first.id);
     await session.addSong(SUNDAY, c.id, null);
@@ -590,7 +595,7 @@ describe('adding at a place (media uploads U16, U17)', () => {
   it('asks the coordinator for the song again after the same item, from a follower', async () => {
     const second = await itemOf(1);
     const sent: unknown[] = [];
-    session.follow({ send: (command) => sent.push(command) });
+    session.follow({ send: (command) => void sent.push(command) });
     await session.restoreItem(second, (await itemOf(0)).id);
     expect(sent).toEqual([{ type: 'addItem', songId: b.id, afterItemId: (await itemOf(0)).id }]);
   });
@@ -1593,9 +1598,146 @@ describe('video items (media uploads M5.4, M6.1)', () => {
   it('sends video commands to the coordinator from a follower', async () => {
     await presentVideo();
     const sent: unknown[] = [];
-    session.follow({ send: (command) => sent.push(command) });
+    session.follow({ send: (command) => void sent.push(command) });
     await session.videoPlay(true);
     expect(sent).toEqual([{ type: 'videoPlay', itemId: session.live!.presented!.itemId }]);
+  });
+});
+
+describe('seeking a video from a follower on a slow connection', () => {
+  const kinds = {
+    'a YouTube video': {
+      title: 'Clip',
+      website: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', durationSeconds: 90 },
+    },
+    'a video item': {
+      title: 'Welcome',
+      video: {
+        file: 'video-0f8fad5b-d9cb-469f-a165-70867728950e.mp4',
+        source: 'Welcome.mp4',
+        width: 1920,
+        height: 1080,
+        durationSeconds: 90,
+        bytes: 1000,
+        autoplay: true,
+      },
+    },
+  };
+
+  /** A follower of `session`, whose commands wait in `sent` until delivered. */
+  async function follow(fields: (typeof kinds)[keyof typeof kinds]) {
+    const created = await session.createSong(fields);
+    await session.addSong(session.openDate, created.id);
+    await session.goLive(session.openDate);
+    await session.next();
+    const sent: { id: string; command: OperatorCommand }[] = [];
+    const follower = (await Session.open(store, { now: () => env.date() }, 'UTC')).session;
+    follower.follow({
+      send: (command) => {
+        const id = `sent-${sent.length + 1}`;
+        sent.push({ id, command });
+        return id;
+      },
+    });
+    let revision = 0;
+    const snapshot = async () =>
+      follower.applySnapshot({ ...(await session.buildSnapshot('A'))!, revision: ++revision });
+    /** The coordinator applies the next waiting command. */
+    let delivered = 0;
+    const deliver = async () => {
+      const { id, command } = sent[delivered++]!;
+      await session.applyOperatorCommand(id, command, {
+        kind: 'operator',
+        deviceId: 'B',
+        name: 'Laptop',
+      });
+    };
+    await snapshot();
+    const shown = () => videoPosition(follower.video!, env.date().toISOString());
+    return { follower, sent, snapshot, deliver, shown };
+  }
+
+  describe.each(Object.entries(kinds))('%s', (_name, fields) => {
+    it('shows the new position at once, and runs on from it', async () => {
+      const { follower, shown } = await follow(fields);
+      await follower.videoSeek({ seconds: 40 });
+      expect(shown()).toBeCloseTo(40);
+      env.advance(3000);
+      expect(shown()).toBeCloseTo(43);
+    });
+
+    it('jumps from the position shown, so two quick jumps both count', async () => {
+      const { follower, sent, shown } = await follow(fields);
+      await follower.videoSeek({ by: 10 });
+      expect(shown()).toBeCloseTo(10);
+      await follower.videoSeek({ by: 10 });
+      expect(shown()).toBeCloseTo(20);
+      await follower.videoSeek({ by: -10 });
+      expect(shown()).toBeCloseTo(10);
+      expect(sent.map(({ command }) => (command as { seconds: number }).seconds)).toEqual([
+        10, 20, 10,
+      ]);
+    });
+
+    it('keeps it through snapshots from before the seek, then takes the coordinator’s', async () => {
+      const { follower, snapshot, deliver, shown } = await follow(fields);
+      await follower.videoSeek({ seconds: 40 });
+      await follower.videoSeek({ seconds: 60 });
+      // Something else changed, and then only the first seek arrived.
+      await session.setBlank(false);
+      await snapshot();
+      expect(shown()).toBeCloseTo(60);
+      await deliver();
+      await snapshot();
+      expect(shown()).toBeCloseTo(60);
+      // Both arrived, and someone else then moved it.
+      await deliver();
+      await session.videoSeek({ seconds: 20 });
+      await snapshot();
+      expect(shown()).toBeCloseTo(20);
+    });
+  });
+
+  it('stays within the video, and stops at its end', async () => {
+    const { follower, shown } = await follow(kinds['a video item']);
+    await follower.videoSeek({ by: -10 });
+    expect(shown()).toBe(0);
+    await follower.videoSeek({ seconds: 500 });
+    expect(shown()).toBe(90);
+    expect(follower.video!.playing).toBe(false);
+  });
+
+  it('leaves the follower’s own slideshow on the coordinator’s clock', async () => {
+    const { follower } = await follow(kinds['a video item']);
+    await follower.videoSeek({ seconds: 40 });
+    expect((await follower.frame(() => 'video://file')).video!.position).toBe(0);
+    expect(follower.live!.video!.position).toBe(0);
+  });
+
+  it('goes back to the coordinator’s clock when no answer comes, or it stops following', async () => {
+    const { follower, shown } = await follow(kinds['a video item']);
+    await follower.videoSeek({ seconds: 60 });
+    env.advance(COORDINATOR_SILENCE_MS + 1000);
+    expect(shown()).toBeCloseTo(16);
+    await follower.videoSeek({ seconds: 60 });
+    expect(shown()).toBeCloseTo(60);
+    follower.follow(null);
+    expect(shown()).toBeCloseTo(16);
+  });
+
+  it('keeps it when the connection is made again', async () => {
+    const { follower, shown } = await follow(kinds['a video item']);
+    await follower.videoSeek({ seconds: 60 });
+    follower.follow({ send: () => undefined });
+    expect(shown()).toBeCloseTo(60);
+  });
+
+  it('forgets it once another item is presented', async () => {
+    const { follower, snapshot } = await follow(kinds['a video item']);
+    await follower.videoSeek({ seconds: 60 });
+    await session.clear();
+    await snapshot();
+    expect(follower.video).toBeNull();
   });
 });
 
@@ -1705,7 +1847,7 @@ describe('Bible passages (P5.1, P6.1, P6.2, P6.5, P7.2)', () => {
 
   it('is sent to the coordinator from a follower', async () => {
     const sent: unknown[] = [];
-    session.follow({ send: (command) => sent.push(command) });
+    session.follow({ send: (command) => void sent.push(command) });
     expect(await session.addPassage(SUNDAY, mark, { present: true })).toBeNull();
     await session.addPassage(SUNDAY, mark, { afterItemId: null });
     expect(sent).toEqual([

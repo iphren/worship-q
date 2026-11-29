@@ -3,12 +3,14 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useApp, useQuery, useSession } from '../app/context';
 import type { CopyStatus } from '../app/videoCache';
 import { t } from '@worship-q/i18n/desktop';
+import { AudioDeviceButton } from './AudioDeviceButton';
 import { Icon } from './Icon';
 import { native } from '../platform/native';
 import { knowsLength, videoPosition } from '@worship-q/live-state';
 import { youtubeVideo } from '@worship-q/protocol';
 import { useOutputStatus } from './OutputPanel';
 import { formatDuration } from '@worship-q/session';
+import { useScrub } from '@worship-q/ui';
 
 /** A video's copy on this computer, re-rendering the caller when it changes (U8). */
 export function useVideoCopy(file: string): CopyStatus | undefined {
@@ -117,7 +119,8 @@ function useTicking(on: boolean): number {
  * The control bar while a video item or a YouTube video is live (M6.4, YouTube control M4.1):
  * play or pause, the position and length, a scrubber, and jumps of 10 seconds. Says so when
  * this computer has no copy to play, or YouTube will not play the video. While a YouTube
- * video's length is not known, and for a live stream, it only plays and pauses (D4).
+ * video's length is not known, and for a live stream, it only plays and pauses (D4). While
+ * the slideshow is open here, a video item's bar also changes where its sound plays (U24).
  */
 export function VideoControls(props: { file: string | null }) {
   const { cloud } = useApp();
@@ -126,11 +129,15 @@ export function VideoControls(props: { file: string | null }) {
   const video = session.video;
   const now = useTicking(!!video?.playing);
   const has = useHasCopy(props.file ?? '');
-  const [dragging, setDragging] = useState<number | null>(null);
+  const { dragging, scrubProps } = useScrub((seconds) => void session.videoSeek({ seconds }));
   if (!video) return null;
   const position = dragging ?? videoPosition(video, new Date(now).toISOString());
   const duration = video.durationSeconds;
   const youtube = output.frame.website ? youtubeVideo(output.frame.website.url)?.id : undefined;
+  // Where this computer's slideshow plays the video's sound. YouTube plays in a webview of its
+  // own, which the choice does not reach.
+  const soundHere =
+    !!props.file && !youtube && (output.windowed || output.decision.kind === 'open');
   const live = !!youtube && output.youtubeLive === youtube;
   const seekable = knowsLength(video) && !live;
   // A YouTube video's clock carries its captions when the coordinator can turn them on.
@@ -188,15 +195,15 @@ export function VideoControls(props: { file: string | null }) {
           step={0.1}
           value={Math.min(position, duration)}
           aria-label={t('video.position')}
-          onChange={(event) => setDragging(Number(event.target.value))}
-          onPointerUp={() => {
-            if (dragging !== null) void session.videoSeek({ seconds: dragging });
-            setDragging(null);
-          }}
-          onKeyUp={() => {
-            if (dragging !== null) void session.videoSeek({ seconds: dragging });
-            setDragging(null);
-          }}
+          {...scrubProps}
+        />
+      )}
+      {soundHere && (
+        <AudioDeviceButton
+          kind="audioOutput"
+          className="ml-auto"
+          buttonClassName="btn px-2"
+          iconClassName="h-5 w-5"
         />
       )}
       {props.file && has === false && (

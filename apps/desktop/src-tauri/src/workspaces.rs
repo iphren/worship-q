@@ -224,7 +224,8 @@ pub fn add_workspace(app: AppHandle) -> Result<(), String> {
     registry.ids.push(id.clone());
     registry.active = id;
     write_registry(&root, &registry)?;
-    app.restart();
+    crate::dev_restart::reopen(&app);
+    Ok(())
 }
 
 /// Reopens the app in another workspace on this computer.
@@ -235,7 +236,8 @@ pub fn switch_workspace(app: AppHandle, id: String) -> Result<(), String> {
     known(&registry, &id)?;
     registry.active = id;
     write_registry(&root, &registry)?;
-    app.restart();
+    crate::dev_restart::reopen(&app);
+    Ok(())
 }
 
 /// Removes a workspace other than the open one from this computer, after saving a backup

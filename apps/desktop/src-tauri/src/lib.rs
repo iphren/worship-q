@@ -7,11 +7,14 @@
 //! The phone and tablet builds (native apps plan) leave out what only a computer has: the
 //! slideshow window, the overlay page, OBS, remembered window places and the updater.
 
+#[cfg(desktop)]
+mod audio_output;
 // iOS's mDNS; also compiled for tests on macOS, which has the same calls.
 #[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
 mod bonjour;
 mod cloud;
 mod db;
+mod dev_restart;
 mod device_name;
 mod files;
 // Its decision runs on Windows only; it is tested everywhere.
@@ -53,6 +56,9 @@ const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Keeps `tauri dev` and its dev server running when the app reopens in a workspace.
+    #[cfg(all(desktop, debug_assertions, windows))]
+    dev_restart::supervise_unless_supervised();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
@@ -196,6 +202,8 @@ pub fn run() {
             output::output_audio_sink,
             #[cfg(desktop)]
             output::monitor_audio_sink,
+            #[cfg(desktop)]
+            audio_output::default_audio_output,
             power::keep_display_awake,
             files::import_background,
             files::remove_background_file,

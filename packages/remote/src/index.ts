@@ -165,6 +165,8 @@ const REQUEST_MS = 5 * 60 * 1000;
  * never waits on a timer, which the system may hold back while the window is out of view.
  */
 const VIEW_DELAY_MS = 80;
+/** Commands a view lists as included in the video's clock. */
+const VIEW_COMMANDS = 32;
 /** How long the operator is shown a remote edit, and can undo it from the notice. */
 export const NOTICE_MS = 20_000;
 /** Songs sent for one search; the phone asks for more by typing more. */
@@ -239,6 +241,7 @@ export async function buildRemoteView(
             at: live.video.at,
             durationSeconds: live.video.durationSeconds,
             ...(live.video.captions !== undefined ? { captions: live.video.captions } : {}),
+            commandIds: live.appliedCommandIds.slice(-VIEW_COMMANDS),
           }
         : null,
   };

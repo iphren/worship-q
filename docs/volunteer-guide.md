@@ -119,6 +119,11 @@ Video sound plays from the slideshow window. Choose where under **Settings → A
 this computer**; the app asks once to use the microphone, which it only uses to list your
 devices. Browser slideshow pages and OBS play the sound too. A browser may wait until the page
 is clicked: the video then plays silently with **Click for sound**.
+While a video item is live and the slideshow is open on this computer, the speaker button on
+the control bar shows where the sound plays and changes it, even mid-video. YouTube videos
+have no such button: they and other websites play on the system's default output. While one
+is presented and the slideshow is open on this computer, the preview shows that output's
+name. Change it in the system's sound settings.
 
 **YouTube videos.** A website item with a link to one YouTube video shows the video alone and
 is controlled like a video item: the same bar, keys and phone controls, and it starts at the
@@ -284,8 +289,9 @@ In **Settings → Audio on this computer**, choose it as the **Audio input** and
 **Broadcast live audio**. Watch the **Input level** move when the desk sends sound. That is
 all: from then on the computer broadcasts by itself whenever Worship Q opens, even if the
 interface is plugged in later. Turn off any screen lock on this computer; Worship Q keeps the
-display awake while broadcasting. While the church records live audio, the broadcast is also
-recorded on the church's server, as the text under the switch says.
+display awake while broadcasting. On the Present page, the microphone button beside the
+broadcast's status shows the input and changes it. While the church records live audio, the
+broadcast is also recorded on the church's server, as the text under the switch says.
 
 **What the status means.** **Live** with the number listening; **Waiting for input** means
 the chosen interface is not plugged in, and the sound comes back by itself when it is;
@@ -295,10 +301,10 @@ not start the microphone until it is seen.
 
 **Listening.** On any other computer, the Present page shows **Listen** with a headphones
 button; the button becomes a stop icon while listening. Nothing plays until you press it, and
-it is off again after a restart. It plays on the **Listen plays on** device chosen in
-Settings, such as your headphones, which you can change while listening. Phones have the same
-button under the run sheet title. The figure beside it is the network and buffer delay, and
-**Direct** or **Relayed**. Up to ten can listen at once.
+it is off again after a restart. The speaker button beside it chooses where it plays, such as
+your headphones, before or while listening; it is the same choice as **Listen plays on** in
+Settings. Phones have the same Listen button under the run sheet title. The figure beside it
+is the network and buffer delay, and **Direct** or **Relayed**. Up to ten can listen at once.
 
 **On a phone,** the sound may stop when the screen locks or the browser goes to the
 background. Keep the screen on and the browser in front while listening.

@@ -423,7 +423,14 @@ export function forgetVideoPosition(state: LiveState, itemId: string, now: strin
   return { ...state, videoPositions, revision: state.revision + 1, updatedAt: now };
 }
 
-export { END_SLACK_SECONDS, knowsLength, videoAt, videoPosition, type VideoInfo } from './video';
+export {
+  applyVideoCommand,
+  END_SLACK_SECONDS,
+  knowsLength,
+  videoAt,
+  videoPosition,
+  type VideoInfo,
+} from './video';
 export * from './coordination';
 export * from './audio';
 export * from './obs';

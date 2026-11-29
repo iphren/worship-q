@@ -3,7 +3,7 @@
  * M4.5, M8.1): the coordinator and follower logic, the relay's routing and the sessions'
  * snapshot handling, with only the sockets and the server's storage faked.
  */
-import { DEFAULT_EXPIRY_MS } from '@worship-q/live-state';
+import { DEFAULT_EXPIRY_MS, videoPosition } from '@worship-q/live-state';
 import {
   PROTOCOL_VERSION,
   type DesktopToRelay,
@@ -414,6 +414,34 @@ describe('two desktops, one live state (M1.9, M1.10)', () => {
     expect(b.link.snapshot?.revision).toBeGreaterThan(0);
   });
 
+  it('shows a follower’s seek before the coordinator has it, and then its clock', async () => {
+    const { time, a, b } = await venue();
+    const clip = await a.session.createSong({
+      title: 'Clip',
+      website: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', durationSeconds: 200 },
+    });
+    await a.session.addSong(SUNDAY, clip.id);
+    const entry = (await a.session.viewLive())!.entries[1]!;
+    await a.session.play(entry.item.id, entry.pieces[0]!.id);
+    await settle();
+    const shown = () => videoPosition(b.session.video!, time.now());
+
+    b.disconnect();
+    await b.session.videoSeek({ seconds: 100 });
+    expect(shown()).toBeCloseTo(100);
+    expect(a.session.video?.position).toBe(0);
+
+    b.connect();
+    await settle();
+    expect(a.session.video?.position).toBe(100);
+    expect(shown()).toBeCloseTo(100);
+    // Answered: the coordinator's next move shows at once.
+    time.advance(1000);
+    await a.session.videoSeek({ seconds: 20 });
+    await settle();
+    expect(shown()).toBeCloseTo(20);
+  });
+
   it('shows the follower a presented song it does not have, from the snapshot', async () => {
     const { a, b } = await venue();
     const only = await a.session.createSong({ title: 'Only on A', lyrics: 'alpha\nbeta' });
@@ -544,6 +572,24 @@ describe('operators together (M2)', () => {
       'Amazing Grace',
       'Dropped deck',
     ]);
+  });
+
+  it('lets each computer know its own items when both add the same song at once', async () => {
+    const { a, b, song } = await venue();
+    const own: Record<'a' | 'b', string[]> = { a: [], b: [] };
+    a.session.onAdding((id) => own.a.push(id));
+    b.session.onAdding((id) => own.b.push(id));
+    await Promise.all([
+      b.session.addSong(SUNDAY, song.id),
+      a.session.addSong(SUNDAY, song.id),
+      b.session.addSong(SUNDAY, song.id),
+    ]);
+    await settle();
+    expect(own.a).toHaveLength(1);
+    expect(own.b).toHaveLength(2);
+    const added = (await a.session.viewLive())!.entries.slice(1).map((entry) => entry.item.id);
+    expect([...added].sort()).toEqual([...own.a, ...own.b].sort());
+    expect(b.session.snapshot?.items.slice(1).map((item) => item.itemId)).toEqual(added);
   });
 
   it('keeps a follower’s commands in order behind an add that waits for the song to be sent', async () => {

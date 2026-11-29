@@ -668,6 +668,11 @@ export interface RemoteView {
     durationSeconds: number;
     /** A YouTube video's captions (protocol 11): absent where they cannot be turned on. */
     captions?: boolean;
+    /**
+     * The latest commands this clock includes, so a phone knows when its seek is among them;
+     * absent from older desktops.
+     */
+    commandIds?: string[];
   } | null;
   /**
    * The live audio broadcast, while a desktop of the workspace broadcasts (protocol version

@@ -196,6 +196,8 @@ export const desktop = {
   'output.title': 'Slideshow screen',
   'output.windowTitle': 'Worship Q — Slideshow',
   'output.websiteFrame': 'Website',
+  'output.websiteSound':
+    'A website or YouTube video plays its sound on this computer’s default output. Change it in the system’s sound settings.',
   'output.unset': 'Choose a screen, then open the slideshow.',
   'output.closed': 'The slideshow is closed.',
   'output.missing':
@@ -698,6 +700,10 @@ export const desktop = {
   'audio.systemDefault': 'System default',
   'audio.unnamed': 'Unnamed device',
   'audio.missing': '“{name}” is not connected, so the system default is used.',
+  'audio.selected': 'Selected',
+  'audio.notConnected': 'Not connected',
+  'audio.noneFound': 'No devices found',
+  'audio.deviceButton': '{label}: {device}',
   'audio.noDevices':
     'No audio devices are listed. On Windows this happens on a computer with no audio input; the system default is used.',
   'audio.monitor': 'Listen plays on',
@@ -756,7 +762,7 @@ export const desktop = {
   'listen.delayUnknown': '–',
   'listen.path.direct': 'Direct',
   'listen.path.relayed': 'Relayed',
-  'listen.monitorHint': 'Plays on the Monitor device chosen in Settings.',
+  'listen.monitorHint': 'Plays on the device chosen with the speaker button or in Settings.',
   'video.waiting': 'Waiting to download to this computer',
   'video.downloading': 'Downloading to this computer… {percent}%',
   'video.fetchFailed': 'Could not download: {message}',

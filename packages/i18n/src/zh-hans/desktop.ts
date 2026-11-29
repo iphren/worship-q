@@ -187,6 +187,8 @@ export const desktop: Record<DesktopKey, string> = {
   'output.title': '投影屏幕',
   'output.windowTitle': 'Worship Q — 投影',
   'output.websiteFrame': '网站',
+  'output.websiteSound':
+    '网站和 YouTube 视频的声音在这台电脑的默认设备上播放。请在系统的声音设置中更换。',
   'output.unset': '请选择一个屏幕，然后打开投影。',
   'output.closed': '投影已关闭。',
   'output.missing': '投影屏幕已断开连接。重新连接后会自动恢复投影。',
@@ -648,6 +650,10 @@ export const desktop: Record<DesktopKey, string> = {
   'audio.systemDefault': '系统默认',
   'audio.unnamed': '未命名设备',
   'audio.missing': '“{name}”没有连接，所以使用系统默认设备。',
+  'audio.selected': '已选择',
+  'audio.notConnected': '未连接',
+  'audio.noneFound': '没有找到设备',
+  'audio.deviceButton': '{label}：{device}',
   'audio.noDevices':
     '没有列出音频设备。在 Windows 上，没有音频输入的电脑会这样；会使用系统默认设备。',
   'audio.monitor': '收听播放于',
@@ -698,7 +704,7 @@ export const desktop: Record<DesktopKey, string> = {
   'listen.delayUnknown': '–',
   'listen.path.direct': '直连',
   'listen.path.relayed': '中继',
-  'listen.monitorHint': '在“设置”中选择的监听设备上播放。',
+  'listen.monitorHint': '在用扬声器按钮或在“设置”中选择的设备上播放。',
   'video.waiting': '正在等待下载到这台电脑',
   'video.downloading': '正在下载到这台电脑… {percent}%',
   'video.fetchFailed': '无法下载：{message}',

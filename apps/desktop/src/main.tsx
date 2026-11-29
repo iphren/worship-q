@@ -6,7 +6,7 @@ import { App } from './App';
 import { startAppMenu } from './app/appMenu';
 import { startLanguage } from './app/language';
 import { OUTPUT_WINDOW } from './app/output';
-import { unlockAudioDeviceNames } from './components/AudioSettings';
+import { unlockAudioDeviceNames } from './app/audioDevices';
 import { MobileApp } from './mobile/MobileApp';
 import { OutputApp } from './output/OutputApp';
 import { IS_MOBILE } from './platform/mobile';
