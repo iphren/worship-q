@@ -17,7 +17,7 @@ import {
   type RemoteSongResult,
   type RemoteView,
 } from '@worship-q/protocol';
-import { ControlIcon, ItemBadgeMark, ItemIcon, Marquee } from '@worship-q/ui';
+import { ControlIcon, ItemBadgeMark, ItemIcon, Marquee, useScrub } from '@worship-q/ui';
 import {
   useEffect,
   useLayoutEffect,
@@ -654,7 +654,9 @@ function VideoBar(props: {
   const { connection } = usePhone();
   const { video, connected, view } = props;
   const [now, setNow] = useState(() => Date.now());
-  const [dragging, setDragging] = useState<number | null>(null);
+  const seek = (seconds: number) =>
+    connection.send({ type: 'videoSeek', itemId: video.itemId, seconds });
+  const { dragging, scrubProps } = useScrub(seek);
   useEffect(() => {
     if (!video.playing) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);
@@ -667,8 +669,6 @@ function VideoBar(props: {
     (seekable
       ? Math.min(video.durationSeconds, video.position + elapsed)
       : video.position + elapsed);
-  const seek = (seconds: number) =>
-    connection.send({ type: 'videoSeek', itemId: video.itemId, seconds });
   const button =
     'flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-slate-800 px-2.5 active:scale-95 disabled:opacity-40';
   return (
@@ -741,11 +741,7 @@ function VideoBar(props: {
             step={0.5}
             disabled={!connected}
             value={Math.min(position, video.durationSeconds)}
-            onChange={(event) => setDragging(Number(event.target.value))}
-            onPointerUp={() => {
-              if (dragging !== null) seek(dragging);
-              setDragging(null);
-            }}
+            {...scrubProps}
           />
         )}
       </div>

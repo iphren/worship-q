@@ -9,6 +9,7 @@ import { knowsLength, videoPosition } from '@worship-q/live-state';
 import { youtubeVideo } from '@worship-q/protocol';
 import { useOutputStatus } from './OutputPanel';
 import { formatDuration } from '@worship-q/session';
+import { useScrub } from '@worship-q/ui';
 
 /** A video's copy on this computer, re-rendering the caller when it changes (U8). */
 export function useVideoCopy(file: string): CopyStatus | undefined {
@@ -126,7 +127,7 @@ export function VideoControls(props: { file: string | null }) {
   const video = session.video;
   const now = useTicking(!!video?.playing);
   const has = useHasCopy(props.file ?? '');
-  const [dragging, setDragging] = useState<number | null>(null);
+  const { dragging, scrubProps } = useScrub((seconds) => void session.videoSeek({ seconds }));
   if (!video) return null;
   const position = dragging ?? videoPosition(video, new Date(now).toISOString());
   const duration = video.durationSeconds;
@@ -188,15 +189,7 @@ export function VideoControls(props: { file: string | null }) {
           step={0.1}
           value={Math.min(position, duration)}
           aria-label={t('video.position')}
-          onChange={(event) => setDragging(Number(event.target.value))}
-          onPointerUp={() => {
-            if (dragging !== null) void session.videoSeek({ seconds: dragging });
-            setDragging(null);
-          }}
-          onKeyUp={() => {
-            if (dragging !== null) void session.videoSeek({ seconds: dragging });
-            setDragging(null);
-          }}
+          {...scrubProps}
         />
       )}
       {props.file && has === false && (
