@@ -64,7 +64,7 @@ The church server gains an [MCP](https://modelcontextprotocol.io) endpoint. A co
 
 ## 5. Later
 
-- **Media:** add slide decks, PDFs and images from a public link, once the upload helpers (`makeDeck`) are lifted out of `buildServer`. Videos also need ffprobe in the image to read their size and length. Chat apps do not hand a pasted file's bytes to an MCP tool, so a link is the practical way in.
+- **Media:** slide decks, PDFs, images and videos forwarded to the assistant, for example from WhatsApp. See the [media discovery](mcp-media-discovery.md): ChatGPT can hand a file to a tool, but not reliably yet from its phone apps or to a church's own connector; Claude sends files only to Directory connectors.
 - Deleting songs from the library, if a church asks for it, as the same recoverable deletion (D34).
 - A view-only level per person.
 - Client ID Metadata Documents, the newer alternative to dynamic registration, once the assistants rely on them.
