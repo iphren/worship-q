@@ -22,7 +22,13 @@ import {
   REFRESH_GRACE_MS,
   REFRESH_TTL_MS,
 } from './access';
-import { consentCookieName, REGISTRATIONS_PER_HOUR, REGISTRATIONS_PER_HOUR_TOTAL } from './oauth';
+import { ClientMetadata, type FetchedDocument } from './clientMetadata';
+import {
+  consentCookieName,
+  METADATA_FETCHES_PER_MINUTE,
+  REGISTRATIONS_PER_HOUR,
+  REGISTRATIONS_PER_HOUR_TOTAL,
+} from './oauth';
 
 const PUBLIC = 'https://worship.example.org';
 const REDIRECT = 'https://assistant.example.com/callback';
@@ -48,6 +54,8 @@ async function setup(
     public?: boolean;
     mcp?: boolean;
     issuer?: Parameters<typeof fakeIssuer>[0];
+    /** Client ID Metadata Documents by URL; anything else answers 404. */
+    documents?: Record<string, FetchedDocument>;
   } = {},
 ) {
   const time = clock();
@@ -61,6 +69,7 @@ async function setup(
     options.oidc === false
       ? null
       : new OidcClient({ issuer, clientId: 'worship-q', publicUrl: PUBLIC }, fetchImpl);
+  const documentFetches: string[] = [];
   const { app } = await buildServer({
     instance,
     dataDir: mkdtempSync(join(tmpdir(), 'worship-q-mcp-')),
@@ -69,6 +78,10 @@ async function setup(
     sweep: false,
     mcp: options.mcp,
     public: options.public ? DEFAULT_PUBLIC : null,
+    mcpClientMetadata: new ClientMetadata(async (url) => {
+      documentFetches.push(url.href);
+      return options.documents?.[url.href] ?? { status: 404, cacheControl: null, body: '' };
+    }),
   });
 
   const register = async (body: Record<string, unknown> = {}) =>
@@ -192,6 +205,7 @@ async function setup(
     connect,
     rpc,
     call,
+    documentFetches,
   };
 }
 
@@ -220,7 +234,12 @@ describe('discovery', () => {
       token_endpoint: `${PUBLIC}/oauth/token`,
       registration_endpoint: `${PUBLIC}/oauth/register`,
       code_challenge_methods_supported: ['S256'],
+      client_id_metadata_document_supported: true,
+      scopes_supported: ['worship-q', 'offline_access'],
     });
+    // Claude picks metadata documents only with "none" among the token auth methods.
+    expect(server.token_endpoint_auth_methods_supported).toContain('none');
+    expect(resource.json().scopes_supported).toEqual(['worship-q', 'offline_access']);
   });
 
   it('answers a request without a token with where to sign in', async () => {
@@ -907,5 +926,179 @@ describe('the MCP endpoint', () => {
       payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
     });
     expect(response.statusCode).toBe(401);
+  });
+});
+
+describe('Client ID Metadata Documents (C11)', () => {
+  const CLIENT = 'https://assistant.example.com/oauth/client.json';
+  const document = (extra: Record<string, unknown> = {}, cacheControl: string | null = null) => ({
+    [CLIENT]: {
+      status: 200,
+      cacheControl,
+      body: JSON.stringify({
+        client_id: CLIENT,
+        client_name: 'Example Assistant',
+        redirect_uris: [REDIRECT],
+        token_endpoint_auth_method: 'none',
+        ...extra,
+      }),
+    },
+  });
+
+  it('connects an assistant known only by its document, with no registration', async () => {
+    const context = await setup({ documents: document() });
+    context.instance.mcp.addUser(
+      'sam@example.org',
+      { allWorkspaces: true, workspaceIds: [] },
+      null,
+    );
+    const { verifier, challenge } = pkcePair();
+    const step = await context.toConsent('sam@example.org', CLIENT, challenge);
+    expect(step.page.statusCode).toBe(200);
+    // The name the document gives, and the host it came from, which a document cannot fake.
+    expect(step.page.body).toContain('<strong>Example Assistant</strong>');
+    expect(step.page.body).toContain(
+      'Its details come from <strong>assistant.example.com</strong>',
+    );
+    expect(step.page.body).not.toContain('class="warn"');
+    const back = new URL((await context.decide(step, 'allow')).headers.location as string);
+    const tokens = await context.exchange({
+      grant_type: 'authorization_code',
+      code: back.searchParams.get('code')!,
+      redirect_uri: REDIRECT,
+      client_id: CLIENT,
+      code_verifier: verifier,
+    });
+    expect(tokens.statusCode).toBe(200);
+    expect(tokens.json().scope).toBe('worship-q offline_access');
+    expect((await context.rpc(tokens.json().access_token, 'tools/list')).statusCode).toBe(200);
+    const refreshed = await context.exchange({
+      grant_type: 'refresh_token',
+      refresh_token: tokens.json().refresh_token,
+      client_id: CLIENT,
+    });
+    expect(refreshed.statusCode).toBe(200);
+    // Nothing was registered: the document is the registration.
+    expect(context.instance.db.prepare('SELECT COUNT(*) AS n FROM oauth_client').get()!.n).toBe(0);
+    // Fetched once, for the authorization and the consent page together.
+    expect(context.documentFetches).toEqual([CLIENT]);
+  });
+
+  it('never redirects to an address the document does not list', async () => {
+    const { app, authorizeUrl } = await setup({ documents: document() });
+    const wrong = await app.inject({
+      method: 'GET',
+      url: authorizeUrl(CLIENT, pkcePair().challenge, {
+        redirect_uri: 'https://attacker.example/cb',
+      }),
+    });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.headers.location).toBeUndefined();
+  });
+
+  it('refuses, without redirecting, when the document is missing or not its own', async () => {
+    for (const documents of [
+      {},
+      document({ client_id: 'https://impostor.example/client.json' }),
+      document({ token_endpoint_auth_method: 'client_secret_basic' }),
+      document({ redirect_uris: ['http://assistant.example.com/cb'] }),
+    ]) {
+      const { app, authorizeUrl } = await setup({ documents });
+      const response = await app.inject({
+        method: 'GET',
+        url: authorizeUrl(CLIENT, pkcePair().challenge),
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.headers.location).toBeUndefined();
+      expect(response.body).toContain('metadata document was refused');
+    }
+  });
+
+  it('takes no secret from an assistant known by its document', async () => {
+    const context = await setup({ documents: document() });
+    const refreshAs = (extra: Record<string, string>, headers: Record<string, string> = {}) =>
+      context.exchange({ grant_type: 'refresh_token', refresh_token: 'x', ...extra }, headers);
+    expect((await refreshAs({ client_id: CLIENT, client_secret: 'guess' })).statusCode).toBe(401);
+    expect(
+      (
+        await refreshAs(
+          {},
+          {
+            authorization: `Basic ${Buffer.from(`${encodeURIComponent(CLIENT)}:guess`).toString('base64')}`,
+          },
+        )
+      ).statusCode,
+    ).toBe(401);
+    // Without a secret it is a client, but an unknown refresh token is still refused.
+    expect((await refreshAs({ client_id: CLIENT })).json()).toEqual({ error: 'invalid_grant' });
+  });
+
+  it('fetches a document once while its answer allows keeping it', async () => {
+    const { app, authorizeUrl, documentFetches } = await setup({
+      documents: document({}, 'max-age=600'),
+    });
+    for (let i = 0; i < 3; i++) {
+      await app.inject({ method: 'GET', url: authorizeUrl(CLIENT, pkcePair().challenge) });
+    }
+    expect(documentFetches).toHaveLength(1);
+  });
+
+  it('limits how many documents one address can make the server fetch', async () => {
+    const { app, authorizeUrl } = await setup();
+    const statuses: number[] = [];
+    for (let i = 0; i <= METADATA_FETCHES_PER_MINUTE; i++) {
+      const response = await app.inject({
+        method: 'GET',
+        url: authorizeUrl(`https://spam${i}.example/client.json`, pkcePair().challenge),
+      });
+      statuses.push(response.statusCode);
+    }
+    expect(statuses.slice(0, METADATA_FETCHES_PER_MINUTE).every((s) => s === 400)).toBe(true);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('warns the person when the assistant returns to an address on their own device', async () => {
+    const loopback = 'http://localhost:33418/callback';
+    const context = await setup({ documents: document({ redirect_uris: [loopback] }) });
+    context.instance.mcp.addUser(
+      'sam@example.org',
+      { allWorkspaces: true, workspaceIds: [] },
+      null,
+    );
+    const start = await context.app.inject({
+      method: 'GET',
+      url: context.authorizeUrl(CLIENT, pkcePair().challenge, { redirect_uri: loopback }),
+    });
+    const provider = new URL(start.headers.location as string);
+    const page = await context.app.inject({
+      method: 'GET',
+      url: `/auth/callback?code=${encodeURIComponent(`sam@example.org:${provider.searchParams.get('nonce')}`)}&state=${provider.searchParams.get('state')}`,
+    });
+    expect(page.body).toContain('class="warn"');
+    expect(page.body).toContain('localhost:33418');
+  });
+
+  it('still names an assistant by its host when its document cannot be fetched at consent', async () => {
+    const documents = document({}, 'no-store');
+    const context = await setup({ documents });
+    context.instance.mcp.addUser(
+      'sam@example.org',
+      { allWorkspaces: true, workspaceIds: [] },
+      null,
+    );
+    const start = await context.app.inject({
+      method: 'GET',
+      url: context.authorizeUrl(CLIENT, pkcePair().challenge),
+    });
+    expect(start.statusCode).toBe(302);
+    // The document disappears between the authorization and the sign-in.
+    delete (documents as Record<string, unknown>)[CLIENT];
+    const provider = new URL(start.headers.location as string);
+    const page = await context.app.inject({
+      method: 'GET',
+      url: `/auth/callback?code=${encodeURIComponent(`sam@example.org:${provider.searchParams.get('nonce')}`)}&state=${provider.searchParams.get('state')}`,
+    });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('<strong>assistant.example.com</strong> wants to');
   });
 });

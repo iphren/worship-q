@@ -14,11 +14,21 @@ import type { Instance } from '../instance';
 import { RateLimiter, takeAll } from '../limits';
 import type { OidcClaims, OidcClient } from '../oidc';
 import { ClientsFull, type AuthorizationRow, type TokenAuthMethod } from './access';
+import { ClientMetadata, isMetadataClientId } from './clientMetadata';
+import { acceptableRedirect, isLoopbackRedirect } from './redirects';
 import { consentPage, messagePage, pageLanguage, type PageString } from './pages';
 
 /** The consent cookie's name begins so; each authorization has its own (see `consentCookieName`). */
 export const CONSENT_COOKIE = 'wq_mcp_consent';
 export const SCOPE = 'worship-q';
+/**
+ * Asked for by clients that want a refresh token (OpenID Connect's name for it). Refresh
+ * tokens are always issued; advertising it tells ChatGPT they are (C2).
+ */
+export const OFFLINE_ACCESS = 'offline_access';
+/** Client metadata documents fetched for one address per minute, and from everywhere per hour. */
+export const METADATA_FETCHES_PER_MINUTE = 30;
+export const METADATA_FETCHES_PER_HOUR_TOTAL = 300;
 /** Registrations from one address per hour; assistants register once per person at most. */
 export const REGISTRATIONS_PER_HOUR = 20;
 /**
@@ -36,6 +46,8 @@ export interface McpOAuthConfig {
   publicUrl: string;
   /** For the rate limits; Date.now by default. */
   clock?: () => number;
+  /** Client ID Metadata Documents; one that fetches over HTTPS by default. */
+  clientMetadata?: ClientMetadata;
 }
 
 /**
@@ -55,26 +67,7 @@ export function protectedResourceMetadataUrl(publicUrl: string): string {
   return `${publicUrl}/.well-known/oauth-protected-resource`;
 }
 
-/**
- * Whether a redirect address may be registered: `https`, or `http` back to this computer for
- * assistants that run on it (RFC 8252). No fragment, as OAuth forbids.
- */
-export function acceptableRedirect(value: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  if (url.hash || url.username || url.password) return false;
-  if (url.protocol === 'https:') return url.hostname !== '';
-  if (url.protocol === 'http:') {
-    // Not `[::1]`: a CSP source cannot name an IPv6 address, so the consent page could not
-    // let its form go on there, and the browser would stop at the redirect.
-    return ['localhost', '127.0.0.1'].includes(url.hostname);
-  }
-  return false;
-}
+export { acceptableRedirect } from './redirects';
 
 const RegistrationSchema = z.object({
   redirect_uris: z.array(z.string().max(2000)).min(1).max(10),
@@ -102,8 +95,18 @@ export class McpOAuth {
   private readonly registrations: RateLimiter;
   private readonly allRegistrations: RateLimiter;
   private readonly tokens: RateLimiter;
+  private readonly metadataFetches: RateLimiter;
+  private readonly allMetadataFetches: RateLimiter;
+  private readonly clientMetadata: ClientMetadata;
 
   constructor(private readonly config: McpOAuthConfig) {
+    this.clientMetadata = config.clientMetadata ?? new ClientMetadata();
+    this.metadataFetches = new RateLimiter(METADATA_FETCHES_PER_MINUTE, 60 * 1000, config.clock);
+    this.allMetadataFetches = new RateLimiter(
+      METADATA_FETCHES_PER_HOUR_TOTAL,
+      60 * 60 * 1000,
+      config.clock,
+    );
     this.registrations = new RateLimiter(REGISTRATIONS_PER_HOUR, 60 * 60 * 1000, config.clock);
     this.allRegistrations = new RateLimiter(
       REGISTRATIONS_PER_HOUR_TOTAL,
@@ -154,18 +157,32 @@ export class McpOAuth {
     return this.html(reply, status, messagePage(language, title, message, values, back));
   }
 
+  /**
+   * How to name a client to the person: a registered client's name, or a metadata
+   * document's with the host it came from. A document that can no longer be fetched is
+   * named by its host alone.
+   */
+  private async describeClient(clientId: string): Promise<{ name: string; host: string | null }> {
+    if (!isMetadataClientId(clientId)) {
+      return { name: this.access.getClient(clientId)?.name ?? 'AI assistant', host: null };
+    }
+    const host = new URL(clientId).host;
+    try {
+      return { name: (await this.clientMetadata.resolve(clientId)).name, host };
+    } catch {
+      return { name: host, host };
+    }
+  }
+
   /** Where the assistant hears that the person was refused, for a page's back link. */
-  private refusalLink(authorization: AuthorizationRow, description: string) {
+  private refusalLink(authorization: AuthorizationRow, description: string, client: string) {
     const url = new URL(authorization.redirectUri);
     url.searchParams.set('error', 'access_denied');
     url.searchParams.set('error_description', description);
     if (authorization.clientState !== null)
       url.searchParams.set('state', authorization.clientState);
     url.searchParams.set('iss', this.config.publicUrl);
-    return {
-      client: this.access.getClient(authorization.clientId)?.name ?? 'AI assistant',
-      href: url.toString(),
-    };
+    return { client, href: url.toString() };
   }
 
   /** Sends the browser back to the assistant, with the authorization's state. */
@@ -189,7 +206,7 @@ export class McpOAuth {
     const resourceMetadata = () => ({
       resource: this.resource,
       authorization_servers: [publicUrl],
-      scopes_supported: [SCOPE],
+      scopes_supported: [SCOPE, OFFLINE_ACCESS],
       bearer_methods_supported: ['header'],
       resource_name: 'Worship Q',
     });
@@ -212,8 +229,11 @@ export class McpOAuth {
         'client_secret_post',
         'client_secret_basic',
       ],
-      scopes_supported: [SCOPE],
+      scopes_supported: [SCOPE, OFFLINE_ACCESS],
       authorization_response_iss_parameter_supported: true,
+      // Assistants may use the address of their own metadata document as their client id
+      // (C11); registration stays for those that cannot.
+      client_id_metadata_document_supported: true,
     });
     app.get('/.well-known/oauth-authorization-server', async () => serverMetadata());
 
@@ -300,8 +320,37 @@ export class McpOAuth {
 
       oauth.get<{ Querystring: Form }>('/oauth/authorize', async (request, reply) => {
         const q = request.query;
-        const client = this.access.getClient(String(q.client_id ?? ''));
+        const clientId = String(q.client_id ?? '');
         const redirectUri = String(q.redirect_uri ?? '');
+        let client: { id: string; redirectUris: string[] } | null;
+        if (isMetadataClientId(clientId)) {
+          // Fetching costs this server a request to an address a stranger chose.
+          if (!this.clientMetadata.peek(clientId)) {
+            const retryAfter = takeAll([
+              { limiter: this.metadataFetches, key: request.ip },
+              { limiter: this.allMetadataFetches, key: 'all' },
+            ]);
+            if (retryAfter !== null) {
+              reply.header('retry-after', String(retryAfter));
+              return this.message(request, reply, 429, 'badRequestTitle', 'badRequest', {
+                reason: 'too many requests; try again later',
+              });
+            }
+          }
+          try {
+            client = await this.clientMetadata.resolve(clientId);
+          } catch (error) {
+            request.log.warn(
+              { clientId, error: (error as Error).message },
+              'Client metadata refused',
+            );
+            return this.message(request, reply, 400, 'badRequestTitle', 'badRequest', {
+              reason: `the client's metadata document was refused: ${(error as Error).message}`,
+            });
+          }
+        } else {
+          client = this.access.getClient(clientId);
+        }
         // Until the client and its redirect address check out, nothing is sent back to it:
         // the address could be anyone's.
         if (!client) {
@@ -416,7 +465,7 @@ export class McpOAuth {
           token_type: 'Bearer',
           expires_in: result.expiresIn,
           refresh_token: result.refreshToken,
-          scope: SCOPE,
+          scope: `${SCOPE} ${OFFLINE_ACCESS}`,
         };
       });
 
@@ -449,6 +498,9 @@ export class McpOAuth {
       method = 'client_secret_basic';
     }
     if (!id) return null;
+    // A metadata document's client is public: it has no secret, and proves nothing more.
+    // Its codes and tokens are bound to its client id, so naming it gains nobody anything.
+    if (isMetadataClientId(id)) return method === 'none' && !secret ? id : null;
     const registered = this.access.getClient(id);
     if (!registered) return null;
     // A confidential client must send its secret; a public one has none to send.
@@ -495,17 +547,22 @@ export class McpOAuth {
       request.log.warn(cause instanceof Error ? cause.message : cause);
       return this.message(request, reply, 400, 'failedTitle', 'failed');
     }
+    const client = await this.describeClient(authorization.clientId);
     // An address the provider says is unverified proves nothing (D28).
     // Refused: the page says why, and its link tells the assistant, which is waiting.
     if (!claims.email || claims.emailVerified === false) {
       this.access.endAuthorization(authorization.id);
-      const back = this.refusalLink(authorization, 'No verified e-mail address');
+      const back = this.refusalLink(authorization, 'No verified e-mail address', client.name);
       return this.message(request, reply, 403, 'failedTitle', 'noEmail', {}, back);
     }
     const user = this.access.signIn(claims.email, claims.subject, claims.name);
     if (!user) {
       this.access.endAuthorization(authorization.id);
-      const back = this.refusalLink(authorization, 'Not allowed to connect an assistant');
+      const back = this.refusalLink(
+        authorization,
+        'Not allowed to connect an assistant',
+        client.name,
+      );
       return this.message(
         request,
         reply,
@@ -518,16 +575,17 @@ export class McpOAuth {
     }
     const consent = this.access.attachUser(authorization.id, user.id);
     if (!consent) return this.message(request, reply, 400, 'failedTitle', 'failed');
-    const client = this.access.getClient(authorization.clientId);
     const names = new Map(this.config.instance.listWorkspaces().map((w) => [w.id, w.name]));
     reply.header('set-cookie', this.consentCookie(request, authorization.id, consent, 15 * 60));
     return this.html(
       reply,
       200,
       consentPage(pageLanguage(request.headers['accept-language']), {
-        client: client?.name ?? 'AI assistant',
+        client: client.name,
+        clientHost: client.host,
         email: user.email,
         redirectHost: new URL(authorization.redirectUri).host,
+        loopback: isLoopbackRedirect(authorization.redirectUri),
         allWorkspaces: user.allWorkspaces,
         workspaces: user.workspaceIds.map((id) => names.get(id)).filter((n): n is string => !!n),
         authorizationId: authorization.id,

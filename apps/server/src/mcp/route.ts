@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Relay } from '@worship-q/relay';
 import type { Instance } from '../instance';
 import type { OidcClient } from '../oidc';
+import type { ClientMetadata } from './clientMetadata';
 import { McpContent, SongKeyCache, type McpBible } from './content';
 import { McpOAuth, protectedResourceMetadataUrl, SCOPE } from './oauth';
 import { createMcpServer } from './tools';
@@ -23,6 +24,8 @@ export interface McpRoutesConfig {
   name: string;
   /** For rate limits in tests. */
   clock?: () => number;
+  /** Client ID Metadata Documents; fetched over HTTPS unless tests give another. */
+  clientMetadata?: ClientMetadata;
 }
 
 /** Registers the OAuth server and the MCP endpoint; returns the OAuth server for the callback. */
@@ -31,7 +34,13 @@ export async function registerMcpRoutes(
   config: McpRoutesConfig,
 ): Promise<McpOAuth> {
   const { instance, publicUrl } = config;
-  const oauth = new McpOAuth({ instance, oidc: config.oidc, publicUrl, clock: config.clock });
+  const oauth = new McpOAuth({
+    instance,
+    oidc: config.oidc,
+    publicUrl,
+    clock: config.clock,
+    clientMetadata: config.clientMetadata,
+  });
   await oauth.register(app);
   const keyCache = new SongKeyCache();
 
