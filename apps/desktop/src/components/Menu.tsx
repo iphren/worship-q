@@ -30,7 +30,8 @@ export interface MenuItem {
  * A **⋯** button opening a small menu (U27). It opens on a click and with Enter or Space,
  * moves with the arrow keys, and closes with Escape or a click outside. Near the bottom of
  * the window it opens upwards. It is drawn over the whole window, so a scrolling list cannot
- * hide it; scrolling or resizing closes it.
+ * hide it; scrolling or resizing closes it. Its items may change while it is open, as when a
+ * list loads late: it is placed again, and the focus stays on the same item.
  */
 export function Menu(props: {
   label: string;
@@ -40,6 +41,8 @@ export function Menu(props: {
   buttonClassName?: string;
   className?: string;
   disabled?: boolean;
+  /** Called when it opens, and when it closes in any way. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -50,6 +53,20 @@ export function Menu(props: {
   const enabled = props.items
     .map((item, index) => (item.disabled || item.current ? -1 : index))
     .filter((index) => index >= 0);
+  /** Changes with the items' order, height and which can be selected. */
+  const shape = JSON.stringify(
+    props.items.map((item) => [item.key, item.disabled ?? null, !!item.current]),
+  );
+  /** The item the focus was last on, to find it again when the items change. */
+  const activeKey = useRef<string | null>(null);
+  const onOpenChange = useRef(props.onOpenChange);
+  onOpenChange.current = props.onOpenChange;
+
+  useEffect(() => {
+    if (!open) return;
+    onOpenChange.current?.(true);
+    return () => onOpenChange.current?.(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,25 +96,51 @@ export function Menu(props: {
     const box = button.current.getBoundingClientRect();
     const margin = 8;
     const gap = 4;
-    // The whole box, borders included, as `maxHeight` counts them too.
-    const height = list.current.offsetHeight;
+    // The whole box, borders included, as `maxHeight` counts them too; its content's height,
+    // as the box may already be held to an earlier `maxHeight`.
+    const { scrollHeight, offsetHeight, clientHeight, offsetWidth } = list.current;
+    const height = scrollHeight + offsetHeight - clientHeight;
     const below = window.innerHeight - box.bottom - margin - gap;
     const above = box.top - margin - gap;
     const upwards = height > below && above > below;
     setPlace({
-      right: Math.max(margin, window.innerWidth - box.right),
+      // In line with the button's right end, unless that would put its left end out of view.
+      right: Math.max(
+        margin,
+        Math.min(window.innerWidth - box.right, window.innerWidth - margin - offsetWidth),
+      ),
       maxHeight: Math.max(0, upwards ? above : below),
       ...(upwards ? { bottom: window.innerHeight - box.top + gap } : { top: box.bottom + gap }),
     });
-  }, [open]);
+  }, [open, shape]);
+
+  // When the items change, the focus follows its item, or goes to the first that can be used.
+  useLayoutEffect(() => {
+    if (!open) {
+      activeKey.current = null;
+      return;
+    }
+    const same = props.items.findIndex((item) => item.key === activeKey.current);
+    const at = same >= 0 ? same : active;
+    const next = enabled.includes(at) ? at : (enabled[0] ?? 0);
+    if (next !== active) setActive(next);
+    // Only for a change of items: a move between them sets `active` itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, shape]);
 
   useLayoutEffect(() => {
     if (!open || !list.current) return;
+    activeKey.current = props.items[active]?.key ?? null;
     const items = list.current.querySelectorAll<HTMLButtonElement>(
       '[role="menuitem"], [role="menuitemcheckbox"]',
     );
-    items[active]?.focus({ preventScroll: true });
-  }, [open, active, place]);
+    const item = items[active];
+    // With nothing to select yet, the menu itself takes the keys, so they move no slides.
+    if (item && !item.disabled) item.focus({ preventScroll: true });
+    else list.current.focus({ preventScroll: true });
+    // The items only matter here when their shape changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, active, place, shape]);
 
   const close = () => {
     setOpen(false);
@@ -140,9 +183,10 @@ export function Menu(props: {
           <ul
             ref={list}
             role="menu"
+            tabIndex={-1}
             aria-label={props.label}
             style={place}
-            className="fixed z-50 max-w-sm min-w-48 overflow-y-auto rounded-md border border-slate-600 bg-slate-800 py-1 shadow-xl shadow-black/50"
+            className="fixed z-50 w-max max-w-sm min-w-48 overflow-y-auto rounded-md border border-slate-600 bg-slate-800 py-1 shadow-xl shadow-black/50 focus:outline-none"
             onKeyDown={(event) => {
               // The run sheet's own keys must not act while the menu is open.
               event.stopPropagation();
