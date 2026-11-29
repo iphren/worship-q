@@ -843,4 +843,14 @@ export const desktop: Record<DesktopKey, string> = {
   'mobile.notInvitation': '请扫描 Worship Q 投影电脑上显示的邀请二维码。',
   'mobile.noCamera': '请在系统设置中允许 Worship Q 使用相机，以便扫描二维码。',
   'mobile.openSettings': '打开设置',
+
+  // The Windows firewall and the venue network (native apps M3.4).
+  'firewall.blocked':
+    'Windows 防火墙在这个网络上阻止了 Worship Q，所以这里的手机和其他电脑无法连接这台电脑。',
+  'firewall.notAllowed':
+    'Windows 防火墙还没有在这个网络上允许 Worship Q，所以这里的手机和其他电脑无法连接这台电脑。',
+  'firewall.allow': '在所有网络上允许',
+  'firewall.allowing': '正在等待管理员确认…',
+  'firewall.refused': '未允许：管理员确认已被拒绝。',
+  'firewall.failed': '无法更改防火墙。请再试一次，或请负责这台电脑的人协助。',
 };

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useApp, useCloud, useRemoteHost, useSession } from '../app/context';
 import type { RemoteInvite } from '../app/inviteLink';
 import { t } from '@worship-q/i18n/desktop';
+import { FirewallWarning } from './FirewallWarning';
 import { PrivacyLink } from './PrivacyLink';
 import { Dialog } from './Dialog';
 
@@ -167,6 +168,7 @@ export function RemoteControlDialog(props: { onClose(): void }) {
   } else {
     body = (
       <div className="space-y-4">
+        <FirewallWarning />
         <QrCode value={link} />
         <p className="text-center text-xs text-slate-400">
           {invite?.appOnly ? t('remote.appOnly') : t('remote.scan')}

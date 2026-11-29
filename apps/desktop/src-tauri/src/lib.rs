@@ -14,6 +14,9 @@ mod cloud;
 mod db;
 mod device_name;
 mod files;
+// Its decision runs on Windows only; it is tested everywhere.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod firewall;
 mod fonts;
 mod instances;
 mod keychain;
@@ -226,6 +229,8 @@ pub fn run() {
             keychain::keychain_set,
             keychain::keychain_get,
             keychain::keychain_delete,
+            firewall::firewall_status,
+            firewall::firewall_allow,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,

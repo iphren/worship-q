@@ -909,6 +909,17 @@ export const desktop = {
   'mobile.notInvitation': 'This QR code is not a Worship Q invitation.',
   'mobile.noCamera': 'Worship Q needs the camera to scan QR codes. Allow it in Settings.',
   'mobile.openSettings': 'Open Settings',
+
+  // The Windows firewall and the venue network (native apps M3.4).
+  'firewall.blocked':
+    'Windows Firewall blocks Worship Q on this network, so phones and other computers here cannot reach this computer.',
+  'firewall.notAllowed':
+    'Windows Firewall does not allow Worship Q on this network yet, so phones and other computers here cannot reach this computer.',
+  'firewall.allow': 'Allow on every network',
+  'firewall.allowing': 'Waiting for the administrator prompt…',
+  'firewall.refused': 'Not allowed: the administrator prompt was declined.',
+  'firewall.failed':
+    'Could not change the firewall. Try again, or ask whoever looks after this computer.',
 } as const;
 
 export type DesktopKey = keyof typeof desktop;

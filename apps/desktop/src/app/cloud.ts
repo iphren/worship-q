@@ -84,6 +84,7 @@ import { AudioShare } from './audioShare';
 import { deviceSettings } from './deviceSettings';
 import { IceServers } from './iceServers';
 import { remoteInvite, type RemoteInvite } from './inviteLink';
+import { FirewallWatch } from './firewall';
 import { LiveLink, type LiveBackupApi, type LiveStatus } from './liveLink';
 import { ObsLink, obsKeychainAccount, obsSettingsStore, type ObsNative } from './obs';
 import { ObsReporter } from './obsReport';
@@ -194,6 +195,8 @@ export class CloudController {
   readonly videos: VideoCache;
   /** The church's Bible, through the church server (B17, P4.1). */
   readonly bible: BibleClient;
+  /** Whether the Windows firewall lets phones reach this computer (native apps M3.4). */
+  readonly firewall: FirewallWatch;
   private videoTimer: number | undefined;
   private readonly syncStore: SyncStore;
   private client: SyncClient;
@@ -263,6 +266,11 @@ export class CloudController {
     this.host.setWebsites({
       available: () => this.websitesSupported(),
       title: (url) => websiteTitle(url),
+    });
+    this.firewall = new FirewallWatch({
+      read: native.firewallStatus,
+      allow: native.firewallAllow,
+      relisten: () => void this.relisten(),
     });
     this.uploads = new MediaUploads(this.uploadDeps());
     this.videos = new VideoCache(this.videoCacheDeps());
@@ -769,6 +777,8 @@ export class CloudController {
       }, SYNC_EVERY_MS),
     );
     this.timers.push(window.setInterval(() => void this.backupIfDue(), 60 * 60 * 1000));
+    // Away from Windows it reads once and stops.
+    void this.firewall.start();
     // Before anything that needs the church: the OBS computer's controls work without it.
     await this.startObs().catch(console.error);
     // So does capture for live audio, which starts with the workspace when switched on (A15).
@@ -804,6 +814,7 @@ export class CloudController {
 
   stop(): void {
     this.timers.forEach((t) => window.clearInterval(t));
+    this.firewall.stop();
     window.clearTimeout(this.editTimer);
     window.clearTimeout(this.fontsTimer);
     window.clearTimeout(this.offlineTimer);
@@ -835,6 +846,16 @@ export class CloudController {
     window.clearTimeout(this.offlineTimer);
     this.offlineCoordinator = false;
     this.lanPhones.clear();
+  }
+
+  /**
+   * The network changed, or the firewall now allows this app: its addresses are read again
+   * and the venue network's listener starts again, which a new firewall rule needs (M3.4).
+   */
+  private async relisten(): Promise<void> {
+    this.lan = (await native.lanStatus().catch(() => null)) ?? this.lan;
+    await this.lanHost?.relisten();
+    this.update({});
   }
 
   /** Ends the live link's connections, as before `startLive`; the content stays. */

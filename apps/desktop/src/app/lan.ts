@@ -157,6 +157,16 @@ export class LanHost {
     }
   }
 
+  /**
+   * Starts listening again while serving, so firewall rules made since apply to it (native
+   * apps M3.4). Connections open now are dropped and come back by themselves.
+   */
+  async relisten(): Promise<void> {
+    if (!this.serving) return;
+    await native.lanStopServing().catch(() => undefined);
+    if (this.serving) await native.lanServe().catch(() => undefined);
+  }
+
   /** Sends to the LAN followers and phones, as the coordinator's messages to the relay. */
   send(message: DesktopToRelay): void {
     this.self?.message(JSON.stringify(message));

@@ -824,4 +824,14 @@ export const desktop: Record<DesktopKey, string> = {
   'mobile.notInvitation': '請掃描 Worship Q 投影電腦上顯示的邀請 QR 碼。',
   'mobile.noCamera': '請在系統設定中允許 Worship Q 使用相機，以便掃描 QR 碼。',
   'mobile.openSettings': '開啟設定',
+
+  // The Windows firewall and the venue network (native apps M3.4).
+  'firewall.blocked':
+    'Windows 防火牆在這個網路上封鎖了 Worship Q，所以這裡的手機和其他電腦無法連線這台電腦。',
+  'firewall.notAllowed':
+    'Windows 防火牆還沒有在這個網路上允許 Worship Q，所以這裡的手機和其他電腦無法連線這台電腦。',
+  'firewall.allow': '在所有網路上允許',
+  'firewall.allowing': '正在等待系統管理員確認…',
+  'firewall.refused': '未允許：系統管理員確認已被拒絕。',
+  'firewall.failed': '無法變更防火牆。請再試一次，或請負責這台電腦的人協助。',
 };
