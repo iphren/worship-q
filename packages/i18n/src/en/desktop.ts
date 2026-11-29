@@ -196,6 +196,8 @@ export const desktop = {
   'output.title': 'Slideshow screen',
   'output.windowTitle': 'Worship Q — Slideshow',
   'output.websiteFrame': 'Website',
+  'output.websiteSound':
+    'A website or YouTube video plays its sound on this computer’s default output. Change it in the system’s sound settings.',
   'output.unset': 'Choose a screen, then open the slideshow.',
   'output.closed': 'The slideshow is closed.',
   'output.missing':

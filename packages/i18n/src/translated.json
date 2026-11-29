@@ -481,6 +481,7 @@
     "output.title": "Slideshow screen",
     "output.unset": "Choose a screen, then open the slideshow.",
     "output.websiteFrame": "Website",
+    "output.websiteSound": "A website or YouTube video plays its sound on this computer’s default output. Change it in the system’s sound settings.",
     "output.windowed": "The slideshow is in a window. Drag it to any screen, then choose Full screen.",
     "output.windowedAction": "Windowed",
     "output.windowTitle": "Worship Q — Slideshow",

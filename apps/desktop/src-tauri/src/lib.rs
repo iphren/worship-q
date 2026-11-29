@@ -7,6 +7,8 @@
 //! The phone and tablet builds (native apps plan) leave out what only a computer has: the
 //! slideshow window, the overlay page, OBS, remembered window places and the updater.
 
+#[cfg(desktop)]
+mod audio_output;
 // iOS's mDNS; also compiled for tests on macOS, which has the same calls.
 #[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
 mod bonjour;
@@ -197,6 +199,8 @@ pub fn run() {
             output::output_audio_sink,
             #[cfg(desktop)]
             output::monitor_audio_sink,
+            #[cfg(desktop)]
+            audio_output::default_audio_output,
             power::keep_display_awake,
             files::import_background,
             files::remove_background_file,

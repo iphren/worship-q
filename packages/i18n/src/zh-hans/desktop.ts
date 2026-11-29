@@ -187,6 +187,8 @@ export const desktop: Record<DesktopKey, string> = {
   'output.title': '投影屏幕',
   'output.windowTitle': 'Worship Q — 投影',
   'output.websiteFrame': '网站',
+  'output.websiteSound':
+    '网站和 YouTube 视频的声音在这台电脑的默认设备上播放。请在系统的声音设置中更换。',
   'output.unset': '请选择一个屏幕，然后打开投影。',
   'output.closed': '投影已关闭。',
   'output.missing': '投影屏幕已断开连接。重新连接后会自动恢复投影。',

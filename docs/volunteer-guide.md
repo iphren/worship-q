@@ -121,7 +121,9 @@ devices. Browser slideshow pages and OBS play the sound too. A browser may wait 
 is clicked: the video then plays silently with **Click for sound**.
 While a video item is live and the slideshow is open on this computer, the speaker button on
 the control bar shows where the sound plays and changes it, even mid-video. YouTube videos
-have no such button: they always play on the system's own output.
+have no such button: they and other websites play on the system's default output. While one
+is presented and the slideshow is open on this computer, the preview shows that output's
+name. Change it in the system's sound settings.
 
 **YouTube videos.** A website item with a link to one YouTube video shows the video alone and
 is controlled like a video item: the same bar, keys and phone controls, and it starts at the

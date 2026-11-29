@@ -162,6 +162,8 @@ export const native = {
   outputAudioSink: (sinkId: string) => invoke<void>('output_audio_sink', { sinkId }),
   /** Moves **Listen**'s element in the main window to the Monitor device (A11, L6). */
   monitorAudioSink: (sinkId: string) => invoke<void>('monitor_audio_sink', { sinkId }),
+  /** The system's default audio output's name; null when there is none or it is unknown. */
+  defaultAudioOutput: () => invoke<string | null>('default_audio_output'),
   /** Holds the display awake while live audio broadcasting is on (M2.5). */
   keepDisplayAwake: (on: boolean) => invoke<void>('keep_display_awake', { on }),
   /** Lets the interface load a chosen file; returns the URL to load it from. */
