@@ -172,6 +172,9 @@ export function readScanned(text: string): ScannedInvitation | null {
   };
   const host = routerServer(scanned.serverUrl!);
   if (host) scanned.server = host;
+  // A local workspace's permanent identifier, which only the app reads (N22, M3.3).
+  const local = fields.get('l')?.trim();
+  if (local) scanned.local = local;
   const fingerprint = fields.get('f')?.trim();
   const addresses = (fields.get('a') ?? '').split(',').filter(Boolean);
   const port = Number(fields.get('p') ?? 0);

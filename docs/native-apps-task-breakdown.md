@@ -1,7 +1,7 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 under way** (§4) on the `m3-local-venue` branch: M3.1, M3.2 and M3.6 written, waiting for the device checks; later milestones are broken down when M3 is done.
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 under way** (§4) on the `m3-local-venue` branch: M3.1, M3.2, M3.3 and M3.6 written, waiting for the device checks; later milestones are broken down when M3 is done.
 **Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11).
 
 ## 1. How to read this

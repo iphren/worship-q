@@ -83,7 +83,7 @@ import { audioSwitchStore } from './audioSettings';
 import { AudioShare } from './audioShare';
 import { deviceSettings } from './deviceSettings';
 import { IceServers } from './iceServers';
-import { inviteLink } from './inviteLink';
+import { remoteInvite, type RemoteInvite } from './inviteLink';
 import { LiveLink, type LiveBackupApi, type LiveStatus } from './liveLink';
 import { ObsLink, obsKeychainAccount, obsSettingsStore, type ObsNative } from './obs';
 import { ObsReporter } from './obsReport';
@@ -1438,17 +1438,19 @@ export class CloudController {
   // ── Remote control ───────────────────────────────────────────────────────
 
   /**
-   * The link a phone opens to ask for control, as shown in the QR code. It also names the
-   * coordinator's address and certificate fingerprint on the venue network (plan M5.6), for
-   * phones whose browser accepts the certificate.
+   * The invitation a phone opens to ask for control, as shown in the QR code. It also names
+   * the coordinator's address and certificate fingerprint on the venue network (plan M5.6),
+   * so the app reaches it with no internet (native apps M3.3).
    */
-  remoteLink(): string | null {
-    const { server, workspaceServerId } = this.state ?? {};
-    if (!server || !workspaceServerId) return null;
+  remoteLink(): RemoteInvite | null {
+    if (!this.state || !this.link || this.session.isViewer) return null;
     const coordinator = this.coordinatorLan();
-    return inviteLink({
-      server,
-      workspace: workspaceServerId,
+    return remoteInvite({
+      kind: this.connected ? 'church' : 'local',
+      server: this.state.server,
+      workspace: this.state.workspaceServerId,
+      online: this.relay?.open === true,
+      local: this.session.workspace.id,
       invite: this.host.invite(),
       lan: coordinator
         ? {

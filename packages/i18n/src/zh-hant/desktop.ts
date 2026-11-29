@@ -462,6 +462,8 @@ export const desktop: Record<DesktopKey, string> = {
   'remote.viewer': '觀看端不接收手機。請在「設定」中退出僅觀看模式，才能在這裡批准手機。',
   'remote.offline': '正在連線伺服器… 連上後手機就能加入。',
   'remote.scan': '用手機相機掃描，或傳送連結。每部手機都必須在這裡批准。代碼每隔幾分鐘更換一次。',
+  'remote.appOnly':
+    '這台電腦無法連線伺服器，所以只有 Worship Q 應用程式可以使用這個代碼：請在本網路上用已安裝該應用程式的手機掃描。每部手機都必須在這裡批准。代碼每隔幾分鐘更換一次。',
   'remote.copyLink': '複製連結',
   'remote.copied': '已複製',
   'remote.requests': '等待批准',

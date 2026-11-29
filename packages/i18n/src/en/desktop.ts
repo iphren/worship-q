@@ -516,6 +516,8 @@ export const desktop = {
   'remote.offline': 'Connecting to the server… Phones can join once it is reachable.',
   'remote.scan':
     'Scan with a phone’s camera, or send the link. Each phone must be approved here. The code changes every few minutes.',
+  'remote.appOnly':
+    'This computer cannot reach the server, so only the Worship Q app can use this code: scan it with a phone that has the app, on this network. Each phone must be approved here. The code changes every few minutes.',
   'remote.copyLink': 'Copy link',
   'remote.copied': 'Copied',
   'remote.requests': 'Waiting for approval',

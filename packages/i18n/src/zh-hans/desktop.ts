@@ -477,6 +477,8 @@ export const desktop: Record<DesktopKey, string> = {
   'remote.viewer': '观看端不接收手机。请在“设置”中退出仅观看模式，才能在这里批准手机。',
   'remote.offline': '正在连接服务器… 连上后手机就能加入。',
   'remote.scan': '用手机相机扫描，或发送链接。每部手机都必须在这里批准。代码每隔几分钟更换一次。',
+  'remote.appOnly':
+    '这台电脑无法连接服务器，所以只有 Worship Q 应用可以使用这个代码：请在本网络上用已安装该应用的手机扫描。每部手机都必须在这里批准。代码每隔几分钟更换一次。',
   'remote.copyLink': '复制链接',
   'remote.copied': '已复制',
   'remote.requests': '等待批准',

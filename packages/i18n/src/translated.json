@@ -531,6 +531,7 @@
     "public.problem": "Public server not reachable",
     "public.unreachable": "The Worship Q public server cannot be reached: phones, Bible lookups and new slides wait until it can. Check this computer’s internet. Presenting carries on.",
     "public.updateNeeded": "Update Worship Q to use the public server.",
+    "remote.appOnly": "This computer cannot reach the server, so only the Worship Q app can use this code: scan it with a phone that has the app, on this network. Each phone must be approved here. The code changes every few minutes.",
     "remote.approve": "Approve",
     "remote.banner": "“{name}” wants to control the presentation · code {code}",
     "remote.connected": "Connected phones",
