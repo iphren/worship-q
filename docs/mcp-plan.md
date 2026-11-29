@@ -66,5 +66,6 @@ The church server gains an [MCP](https://modelcontextprotocol.io) endpoint. A co
 ## 5. Later
 
 - **Media:** slide decks, PDFs, images and videos forwarded to the assistant, for example from WhatsApp. See the [media discovery](mcp-media-discovery.md): ChatGPT can hand a file to a tool, but not reliably yet from its phone apps or to a church's own connector; Claude sends files only to Directory connectors.
+- **One plugin for every church:** see the [plugin discovery](mcp-plugin-discovery.md).
 - Deleting songs from the library, if a church asks for it, as the same recoverable deletion (D34).
 - A view-only level per person.
