@@ -102,6 +102,15 @@ const ICONS = {
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </>
   ),
+  microphone: (
+    <>
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" />
+    </>
+  ),
+  speaker: (
+    <path d="M11 5 6 9H2v6h4l5 4zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+  ),
   switch: <path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4" />,
   pdf: ITEM_ICON_SHAPES.pdf,
   image: ITEM_ICON_SHAPES.image,

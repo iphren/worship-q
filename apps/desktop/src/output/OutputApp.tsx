@@ -14,7 +14,7 @@ import {
 import { keyPress, presentAction } from '../lib/shortcuts';
 import { deviceSettings, findDevice } from '../app/deviceSettings';
 import { needsSteadyPace, SteadyPace } from '../app/steadyPace';
-import { listAudioDevices } from '../components/AudioSettings';
+import { listAudioDevices } from '../app/audioDevices';
 import { native } from '../platform/native';
 
 /** The slideshow window: draws whatever frame the operator window last sent. */
