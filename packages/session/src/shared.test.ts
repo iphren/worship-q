@@ -155,7 +155,7 @@ describe('following a coordinator (M1.8, M2.2)', () => {
   const sent: OperatorCommand[] = [];
   beforeEach(() => {
     sent.length = 0;
-    session.follow({ send: (command) => sent.push(command) });
+    session.follow({ send: (command) => void sent.push(command) });
   });
 
   it('sends Go live and navigation to the coordinator instead of changing its own state', async () => {

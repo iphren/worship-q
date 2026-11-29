@@ -19,6 +19,8 @@ export type WorkspaceSource = Pick<
   | 'suggestedName'
   // The live run sheet and slide.
   | 'send'
+  | 'video'
+  | 'videoSeek'
   | 'search'
   | 'thumbnail'
   | 'fileUrl'

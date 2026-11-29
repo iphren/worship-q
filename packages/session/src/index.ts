@@ -8,6 +8,8 @@
 import { dateInTimeZone, nextMeetingDate } from '@worship-q/calendar';
 import {
   applyCommand,
+  applyVideoCommand,
+  COORDINATOR_SILENCE_MS,
   createLiveState,
   DEFAULT_EXPIRY_MS,
   isExpired,
@@ -95,7 +97,8 @@ export interface SessionOptions {
  * snapshot back (plan M1). The session never edits the live state itself while following.
  */
 export interface LiveRelay {
-  send(command: OperatorCommand): void;
+  /** Sends a command; returns the identifier it is sent with, when known. */
+  send(command: OperatorCommand): string | void;
 }
 
 /** What applying another device's command came to, with the run-sheet change for notices. */
@@ -854,9 +857,33 @@ export class Session {
     return { ...video, at: new Date(Date.parse(video.at) + this.clockOffsetMs).toISOString() };
   }
 
-  /** The presented video item's playback, when a video item is presented (U21). */
-  get video(): LiveState['video'] {
+  /** The presented video's playback as the coordinator has it, which the screens follow. */
+  private get coordinatedVideo(): LiveState['video'] {
     return this.isLive ? this.localVideo(this.live_?.video ?? null) : null;
+  }
+
+  /**
+   * The last seek sent while following, until a snapshot includes it. On a slow connection
+   * that takes a while, and the controls would meanwhile show the position from before it
+   * and jump from there.
+   */
+  private pendingSeek: { id: string; itemId: string; seconds: number; at: string } | null = null;
+
+  /**
+   * The presented video's playback for the controls (U21). While following, it is already
+   * where the last seek sent will put it; with no answer for as long as a silent coordinator
+   * is given, it is the coordinator's again.
+   */
+  get video(): LiveState['video'] {
+    const video = this.coordinatedVideo;
+    const seek = this.pendingSeek;
+    if (!video || !this.live_ || !this.relay_ || !seek) return video;
+    if (Date.parse(this.nowIso()) - Date.parse(seek.at) > COORDINATOR_SILENCE_MS) return video;
+    const { itemId, seconds, at } = seek;
+    return (
+      applyVideoCommand({ ...this.live_, video }, { type: 'videoSeek', itemId, seconds }, at) ??
+      video
+    );
   }
 
   /** Plays or pauses the presented video item. */
@@ -883,7 +910,11 @@ export class Session {
       const video = this.video;
       if (!video) return false;
       const seconds = 'seconds' in to ? to.seconds : videoPosition(video, this.nowIso()) + to.by;
-      return this.apply({ type: 'videoSeek', itemId: video.itemId, seconds });
+      const { itemId } = video;
+      if (!this.relay_) return this.apply({ type: 'videoSeek', itemId, seconds });
+      const id = this.relay_.send({ type: 'videoSeek', itemId, seconds });
+      this.pendingSeek = id ? { id, itemId, seconds, at: this.nowIso() } : null;
+      return true;
     });
   }
 
@@ -1587,7 +1618,11 @@ export class Session {
   follow(relay: LiveRelay | null): void {
     if (relay === this.relay_) return;
     this.relay_ = relay;
-    if (!relay) this.snapshot_ = null;
+    // Connecting again also comes here, and sends what was not answered again: a seek stays.
+    if (!relay) {
+      this.snapshot_ = null;
+      this.pendingSeek = null;
+    }
     this.changed();
   }
 
@@ -1608,6 +1643,15 @@ export class Session {
         if (!same) this.browsedItemId_ = null;
       }
       this.live_ = snapshot.state;
+      // The coordinator has made the seek, or the video is no longer presented.
+      const seek = this.pendingSeek;
+      if (
+        seek &&
+        (snapshot.state.appliedCommandIds.includes(seek.id) ||
+          snapshot.state.video?.itemId !== seek.itemId)
+      ) {
+        this.pendingSeek = null;
+      }
       this.liveDate_ = snapshot.date;
       // The synchronized copy, from which this device can carry on (decision D18).
       await this.store.saveLiveState(this.workspace_.id, snapshot.state);
@@ -1634,6 +1678,7 @@ export class Session {
       // Its items and presented content stand in until this device's own copy arrives.
       this.snapshot_ = { ...snapshot, state };
       this.relay_ = null;
+      this.pendingSeek = null;
       this.browsedItemId_ = null;
       this.live_ = state;
       this.liveDate_ = snapshot.date;
@@ -1893,7 +1938,7 @@ export class Session {
       // Played by the slideshow window only, on black; a subtitle overlay shows nothing. The
       // live state's clock says where it is (U22).
       frame.pieceId = VIDEO_PIECE_ID;
-      const clock = this.video;
+      const clock = this.coordinatedVideo;
       if (kind === 'slideshow' && clock && clock.itemId === presented.itemId) {
         frame.video = {
           url: mediaUrl(song.video.file),
@@ -1926,7 +1971,7 @@ export class Session {
       // YouTube video's player follows the live state's clock (YouTube control D2).
       if (presented.pieceId === WEBSITE_PIECE_ID) {
         if (kind === 'slideshow' && !frame.blank) {
-          const clock = this.video;
+          const clock = this.coordinatedVideo;
           frame.website = { url: song.website.url };
           if (clock && clock.itemId === presented.itemId && youtubeVideo(song.website.url)) {
             frame.website.video = {

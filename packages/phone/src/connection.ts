@@ -95,8 +95,23 @@ type BibleAnswer = Extract<
 const RETRY_MS = [1000, 2000, 4000, 8000, 15000];
 /** Thumbnails asked of the desktop at once (S8). */
 const THUMBNAILS_IN_FLIGHT = 4;
+/** A seek the desktop has not shown is given up on after this long. */
+export const SEEK_WAIT_MS = 15_000;
 /** The relay is pinged this often; a ping left unanswered means the connection is gone. */
 const PING_MS = 15_000;
+
+type RemoteVideo = NonNullable<RemoteView['video']>;
+
+/** Where a video is at `now`, in seconds: a playing one moves on, up to its end if known. */
+export function remoteVideoPosition(video: RemoteVideo, now: number): number {
+  const elapsed = video.playing ? Math.max(0, (now - Date.parse(video.at)) / 1000) : 0;
+  const position = video.position + elapsed;
+  return video.durationSeconds > 0 ? Math.min(video.durationSeconds, position) : position;
+}
+
+function atEnd(video: RemoteVideo, seconds: number): boolean {
+  return video.durationSeconds > 0 && seconds >= video.durationSeconds;
+}
 
 export class RemoteConnection {
   private socket: PhoneSocket | null = null;
@@ -141,6 +156,20 @@ export class RemoteConnection {
   private readonly thumbnailWaits = new Map<string, ((url: string | null) => void)[]>();
   private readonly thumbnailQueue: string[] = [];
   private readonly thumbnailsInFlight = new Set<string>();
+  /**
+   * The last seek sent, until a view includes it: the controls show its position meanwhile
+   * and jump from there, however slow the connection. `before` is when the clock it was
+   * made on was taken, for desktops whose views do not list their commands.
+   */
+  private pendingSeek: {
+    id: string;
+    itemId: string;
+    seconds: number;
+    at: string;
+    before: string;
+    socket: PhoneSocket | null;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   constructor(private readonly link: PhoneLink) {
     this.workspace = link.workspace;
@@ -192,6 +221,7 @@ export class RemoteConnection {
   stop(): void {
     this.stopped = true;
     clearTimeout(this.timer);
+    this.endSeek();
     this.socket?.close();
   }
 
@@ -329,6 +359,7 @@ export class RemoteConnection {
       case 'view':
         this.attempt = 0;
         this.viewReceivedAt = Date.now();
+        if (this.seekShown(message.view.video ?? null)) this.endSeek();
         return this.set({ kind: 'live', view: message.view });
       case 'searchResults':
         this.searches.get(message.id)?.(message.songs);
@@ -361,6 +392,12 @@ export class RemoteConnection {
       case 'thumbnail':
         return this.thumbnailArrived(message.name, message.data ?? null);
       case 'ack':
+        // An applied seek shows in a view, which may come before this or after it.
+        if (!message.applied && this.pendingSeek?.id === message.id) {
+          this.endSeek();
+          this.set({ ...this.state_ });
+        }
+        return;
       case 'pong':
         return;
     }
@@ -540,9 +577,66 @@ export class RemoteConnection {
     return `${Date.now().toString(36)}-${++this.counter}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  send(command: RemoteCommand): void {
-    if (!this.connected) return;
-    this.socket!.send(JSON.stringify({ type: 'command', id: this.newId(), command }));
+  /** Sends a command; returns its identifier, or null when not connected. */
+  send(command: RemoteCommand): string | null {
+    if (!this.connected) return null;
+    const id = this.newId();
+    this.socket!.send(JSON.stringify({ type: 'command', id, command }));
+    return id;
+  }
+
+  /** The presented video for the controls: already where the last seek will put it. */
+  get video(): RemoteVideo | null {
+    const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
+    const seek = this.pendingSeek;
+    if (!video || seek?.itemId !== video.itemId) return video;
+    const { seconds, at } = seek;
+    // A seek to the end leaves it paused there.
+    return { ...video, position: seconds, at, playing: video.playing && !atEnd(video, seconds) };
+  }
+
+  /** Moves the presented video to a position, or by some seconds from the one shown. */
+  videoSeek(to: { seconds: number } | { by: number }): void {
+    const video = this.video;
+    if (!video) return;
+    const now = Date.now();
+    const asked = 'seconds' in to ? to.seconds : remoteVideoPosition(video, now) + to.by;
+    const seconds = Math.max(0, atEnd(video, asked) ? video.durationSeconds : asked);
+    const { itemId } = video;
+    const id = this.send({ type: 'videoSeek', itemId, seconds });
+    if (!id) return;
+    // Several seeks on the way wait for the last; the clock below them is still the view's.
+    const before = (this.state_.kind === 'live' && this.state_.view?.video?.at) || '';
+    this.endSeek();
+    this.pendingSeek = {
+      id,
+      itemId,
+      seconds,
+      at: new Date(now).toISOString(),
+      before,
+      socket: this.socket,
+      timer: setTimeout(() => {
+        this.pendingSeek = null;
+        this.set({ ...this.state_ });
+      }, SEEK_WAIT_MS),
+    };
+    this.set({ ...this.state_ });
+  }
+
+  /**
+   * Whether a view answers the pending seek: its clock includes it or is another video's, or
+   * the phone has connected again, as a seek lost with the old connection is not sent again.
+   */
+  private seekShown(video: RemoteVideo | null): boolean {
+    const seek = this.pendingSeek;
+    if (!seek) return false;
+    if (video?.itemId !== seek.itemId || seek.socket !== this.socket) return true;
+    return video.commandIds ? video.commandIds.includes(seek.id) : video.at !== seek.before;
+  }
+
+  private endSeek(): void {
+    clearTimeout(this.pendingSeek?.timer);
+    this.pendingSeek = null;
   }
 
   /**

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RemoteConnection, type PhoneLink, type PhoneSocket } from './connection';
+import {
+  RemoteConnection,
+  remoteVideoPosition,
+  SEEK_WAIT_MS,
+  type PhoneLink,
+  type PhoneSocket,
+} from './connection';
 
 /** A connection the test drives: what the phone sent, and answers from the relay. */
 class FakeSocket implements PhoneSocket {
@@ -208,5 +214,155 @@ describe('the name offered when a device first joins (native apps M2.17)', () =>
       fakeLink({ suggestedName: () => Promise.reject(new Error('no command')) }),
     );
     expect(await failing.suggestedName()).toBeNull();
+  });
+});
+
+describe('seeking a video before the desktop shows it', () => {
+  const START = '2026-11-29T10:00:00.000Z';
+  beforeEach(() => void vi.useFakeTimers({ now: new Date(START) }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A phone shown a playing video, 40 seconds in. */
+  function watching(changes: Record<string, unknown> = {}) {
+    const { connection, socket } = connect();
+    const view = (video: Record<string, unknown> | null, to = socket) =>
+      to.receive({
+        type: 'view',
+        view: {
+          video: video && {
+            itemId: 'v1',
+            playing: true,
+            position: 40,
+            at: START,
+            durationSeconds: 200,
+            commandIds: [],
+            ...changes,
+            ...video,
+          },
+        },
+      });
+    view({});
+    const seeks = () =>
+      socket.sent.filter((m) => m.type === 'command') as {
+        id: string;
+        command: { seconds: number };
+      }[];
+    const shown = () => remoteVideoPosition(connection.video!, Date.now());
+    return { connection, socket, view, seeks, shown };
+  }
+
+  it('shows the new position at once, playing on from it, and tells the screen', () => {
+    const { connection, shown } = watching();
+    const before = connection.state;
+    connection.videoSeek({ seconds: 100 });
+    expect(connection.state).not.toBe(before);
+    expect(shown()).toBe(100);
+    vi.advanceTimersByTime(2000);
+    expect(shown()).toBe(102);
+    connection.stop();
+  });
+
+  it('jumps on from the position shown', () => {
+    const { connection, seeks, shown } = watching();
+    connection.videoSeek({ by: 10 });
+    connection.videoSeek({ by: 10 });
+    connection.videoSeek({ by: -10 });
+    expect(seeks().map((m) => m.command.seconds)).toEqual([50, 60, 50]);
+    expect(shown()).toBe(50);
+    connection.stop();
+  });
+
+  it('keeps it through acks and earlier views until a view includes the last seek', () => {
+    const { connection, socket, view, seeks, shown } = watching();
+    connection.videoSeek({ by: 10 });
+    connection.videoSeek({ by: 10 });
+    const [first, last] = seeks().map((m) => m.id);
+    socket.receive({ type: 'ack', id: last, applied: true });
+    view({});
+    expect(shown()).toBe(60);
+    view({ position: 50, commandIds: [first] });
+    expect(shown()).toBe(60);
+    view({ position: 61, commandIds: [first, last] });
+    expect(shown()).toBe(61);
+    // Answered: another operator's move shows at once.
+    view({ position: 5, commandIds: [first, last, 'other'] });
+    expect(shown()).toBe(5);
+    connection.stop();
+  });
+
+  it('takes a changed clock as the answer of a desktop that does not list its commands', () => {
+    const { connection, view, shown } = watching({ commandIds: undefined });
+    connection.videoSeek({ seconds: 100 });
+    view({});
+    expect(shown()).toBe(100);
+    view({ position: 99, at: new Date().toISOString() });
+    // Its clock has the same time here, so it has not changed yet.
+    expect(shown()).toBe(100);
+    vi.advanceTimersByTime(1000);
+    view({ position: 99, at: new Date().toISOString() });
+    expect(shown()).toBe(99);
+    connection.stop();
+  });
+
+  it('goes back when the seek is refused, or not shown in time', () => {
+    const { connection, socket, seeks, shown } = watching({ playing: false });
+    connection.videoSeek({ seconds: 100 });
+    socket.receive({ type: 'ack', id: 'another', applied: false });
+    expect(shown()).toBe(100);
+    socket.receive({ type: 'ack', id: seeks()[0]!.id, applied: false });
+    expect(shown()).toBe(40);
+
+    connection.videoSeek({ seconds: 100 });
+    const before = connection.state;
+    vi.advanceTimersByTime(SEEK_WAIT_MS - 1);
+    expect(shown()).toBe(100);
+    vi.advanceTimersByTime(1);
+    expect(shown()).toBe(40);
+    // A paused video's bar does not tick, so the screen is told.
+    expect(connection.state).not.toBe(before);
+    connection.stop();
+  });
+
+  it('stays within the video, and stops at its end', () => {
+    const { connection, seeks, shown } = watching();
+    connection.videoSeek({ by: -60 });
+    expect(shown()).toBe(0);
+    connection.videoSeek({ seconds: 500 });
+    vi.advanceTimersByTime(1000);
+    expect(shown()).toBe(200);
+    expect(connection.video?.playing).toBe(false);
+    expect(seeks().map((m) => m.command.seconds)).toEqual([0, 200]);
+    connection.stop();
+  });
+
+  it('is dropped with another video, and after connecting again', () => {
+    const { connection, socket, view, shown } = watching({ playing: false });
+    connection.videoSeek({ seconds: 100 });
+    view({ itemId: 'v2', position: 3 });
+    expect(shown()).toBe(3);
+    view({});
+    expect(shown()).toBe(40);
+
+    connection.videoSeek({ seconds: 100 });
+    view(null);
+    expect(connection.video).toBeNull();
+    view({});
+    expect(shown()).toBe(40);
+
+    connection.videoSeek({ seconds: 100 });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    socket.close();
+    socket.onclose?.({});
+    connection.videoSeek({ seconds: 150 });
+    expect(shown()).toBe(100);
+    vi.advanceTimersByTime(1000);
+    const again = FakeSocket.all.at(-1)!;
+    expect(again).not.toBe(socket);
+    again.opened();
+    again.receive({ type: 'approved', grant: 'g.1' });
+    expect(shown()).toBe(100);
+    view({}, again);
+    expect(shown()).toBe(40);
+    connection.stop();
   });
 });

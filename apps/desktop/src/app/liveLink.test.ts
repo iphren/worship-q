@@ -3,7 +3,7 @@
  * M4.5, M8.1): the coordinator and follower logic, the relay's routing and the sessions'
  * snapshot handling, with only the sockets and the server's storage faked.
  */
-import { DEFAULT_EXPIRY_MS } from '@worship-q/live-state';
+import { DEFAULT_EXPIRY_MS, videoPosition } from '@worship-q/live-state';
 import {
   PROTOCOL_VERSION,
   type DesktopToRelay,
@@ -412,6 +412,34 @@ describe('two desktops, one live state (M1.9, M1.10)', () => {
     expect(slide(b.session)).toBe(slide(a.session));
     // Nothing is pending once answered.
     expect(b.link.snapshot?.revision).toBeGreaterThan(0);
+  });
+
+  it('shows a follower’s seek before the coordinator has it, and then its clock', async () => {
+    const { time, a, b } = await venue();
+    const clip = await a.session.createSong({
+      title: 'Clip',
+      website: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', durationSeconds: 200 },
+    });
+    await a.session.addSong(SUNDAY, clip.id);
+    const entry = (await a.session.viewLive())!.entries[1]!;
+    await a.session.play(entry.item.id, entry.pieces[0]!.id);
+    await settle();
+    const shown = () => videoPosition(b.session.video!, time.now());
+
+    b.disconnect();
+    await b.session.videoSeek({ seconds: 100 });
+    expect(shown()).toBeCloseTo(100);
+    expect(a.session.video?.position).toBe(0);
+
+    b.connect();
+    await settle();
+    expect(a.session.video?.position).toBe(100);
+    expect(shown()).toBeCloseTo(100);
+    // Answered: the coordinator's next move shows at once.
+    time.advance(1000);
+    await a.session.videoSeek({ seconds: 20 });
+    await settle();
+    expect(shown()).toBeCloseTo(20);
   });
 
   it('shows the follower a presented song it does not have, from the snapshot', async () => {

@@ -2,7 +2,7 @@ import { PROTOCOL_VERSION, type HostToRemote, type WorkspaceGrant } from '@worsh
 import { Session } from '@worship-q/session';
 import { createTestEnv, createTestStore, type NodeDriver } from '@worship-q/store/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RemoteHost } from './index';
+import { buildRemoteView, RemoteHost } from './index';
 
 let driver: NodeDriver;
 let session: Session;
@@ -467,6 +467,10 @@ describe('videos on phones (media uploads M5.5, M6.6)', () => {
       command: { type: 'videoSeek', itemId, seconds: 30 },
     });
     expect(session.video).toMatchObject({ position: 30 });
+    // The view says its clock includes the seek, which the phone waits for.
+    const { video: shown } = await buildRemoteView(session, 'Church');
+    expect(shown).toMatchObject({ position: 30 });
+    expect(shown?.commandIds?.slice(-2)).toEqual(['v1', 'v2']);
     await host.message('p1', {
       type: 'command',
       id: 'v3',
