@@ -12,6 +12,7 @@
 mod bonjour;
 mod cloud;
 mod db;
+mod dev_restart;
 mod device_name;
 mod files;
 mod fonts;
@@ -50,6 +51,9 @@ const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Keeps `tauri dev` and its dev server running when the app reopens in a workspace.
+    #[cfg(all(desktop, debug_assertions, windows))]
+    dev_restart::supervise_unless_supervised();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
