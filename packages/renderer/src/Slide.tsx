@@ -72,8 +72,6 @@ export interface SlideProps {
    * the video muted, with **Click for sound**, until it is.
    */
   sound?: boolean;
-  /** The audio output a video item's sound plays on; empty for the system default (U24). */
-  sinkId?: string;
   /** The words on the **Click for sound** button, in the interface language. */
   soundLabel?: string;
 }
@@ -183,7 +181,6 @@ export function Slide({
   measure,
   transition = false,
   sound = false,
-  sinkId = '',
   soundLabel = 'Click for sound',
 }: SlideProps) {
   const [mediaFailed, setMediaFailed] = useState<string | null>(null);
@@ -359,7 +356,6 @@ export function Slide({
           video={frame.video}
           hidden={frame.blank}
           sound={sound}
-          sinkId={sinkId}
           soundLabel={soundLabel}
         />
       )}
@@ -442,11 +438,10 @@ function VideoLayer(props: {
   video: OutputVideo;
   hidden: boolean;
   sound: boolean;
-  sinkId: string;
   soundLabel: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const { video, sinkId, sound } = props;
+  const { video, sound } = props;
   const url = video.url;
   // A browser that will not start sound before the page is clicked plays it muted until then.
   const [blocked, setBlocked] = useState(false);
@@ -465,12 +460,6 @@ function VideoLayer(props: {
       window.removeEventListener('keydown', unmute, true);
     };
   }, [blocked]);
-  useEffect(() => {
-    const element = ref.current as
-      (HTMLVideoElement & { setSinkId?(id: string): Promise<void> }) | null;
-    // A device that is gone leaves the system default (U24).
-    void element?.setSinkId?.(sinkId).catch(() => element.setSinkId?.('').catch(() => undefined));
-  }, [sinkId, url]);
   // The record last followed, to tell a command from the same clock sent again.
   const last = useRef<OutputVideo | null>(null);
   useEffect(() => {

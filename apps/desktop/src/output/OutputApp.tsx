@@ -16,6 +16,7 @@ import { deviceSettings, findDevice } from '../app/deviceSettings';
 import { needsSteadyPace, SteadyPace } from '../app/steadyPace';
 import { listAudioDevices } from '../app/audioDevices';
 import { native } from '../platform/native';
+import { VideoSink } from './videoSink';
 
 /** The slideshow window: draws whatever frame the operator window last sent. */
 export function OutputApp() {
@@ -23,7 +24,7 @@ export function OutputApp() {
   // A video item is live: the keys play, pause and move through it (M6.5).
   const videoLive = useRef(false);
   videoLive.current = !!frame.video;
-  const sinkId = useAudioOutput();
+  useAudioOutput(frame.video?.url || null);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const title = t('output.windowTitle');
 
@@ -113,7 +114,6 @@ export function OutputApp() {
         height={size.height}
         transition
         sound
-        sinkId={sinkId}
         soundLabel={t('video.clickForSound')}
       />
       {frame.message && (
@@ -144,35 +144,45 @@ declare global {
 }
 
 /**
- * The audio output chosen in Settings, for this window's video sound (U24). On opening, and
- * whenever the choice changes, the window asks for audio and stops it at once, which makes
- * the device ids usable here; it finds the device by id, then by name, and the native core
- * applies it through one script call, which unlocks `setSinkId` without a click on macOS.
- * A device that is not connected leaves the system default.
+ * Plays this window's video sound on the chosen audio output (U24). On opening, and whenever
+ * the choice changes, the window asks for audio if it has to and stops it at once, which
+ * makes the device ids usable here, and finds the device by id, then by name. The native core
+ * applies it through a script call, as macOS allows `setSinkId` only in a gesture, then and
+ * for every video shown (see `VideoSink`). A device that is not connected leaves the system
+ * default.
  */
-function useAudioOutput(): string {
-  const [sinkId, setSinkId] = useState('');
+function useAudioOutput(videoUrl: string | null): void {
+  const [sink] = useState(
+    () =>
+      new VideoSink(
+        async () => {
+          const chosen = deviceSettings.get().audioOutput;
+          return chosen ? (findDevice((await listAudioDevices()).outputs, chosen)?.id ?? '') : '';
+        },
+        (id) => native.outputAudioSink(id).catch(() => window.__worshipQSink?.(id)),
+      ),
+  );
   useEffect(() => {
     let active = true;
     type Sinkable = HTMLMediaElement & { setSinkId?(id: string): Promise<void> };
     window.__worshipQSink = async (id: string) => {
-      // Called inside the native script call, which counts as a gesture on macOS: a video
-      // already playing is moved here, synchronously, before the gesture can lapse.
-      const playing = Array.from(document.querySelectorAll<Sinkable>('video'));
-      const moves = playing.map((element) => element.setSinkId?.(id).catch(() => undefined));
-      const probe = document.createElement('audio') as Sinkable;
-      await Promise.all([...moves, probe.setSinkId?.(id).catch(() => undefined)]);
-      if (active) setSinkId(id);
+      // Called inside the native script call, which counts as a gesture on macOS: the videos
+      // are moved here, synchronously, before the gesture can lapse.
+      const videos = Array.from(document.querySelectorAll<Sinkable>('video'));
+      await Promise.all(
+        videos.map((element) =>
+          // A device that is gone leaves the system default.
+          element
+            .setSinkId?.(id)
+            .catch(() => element.setSinkId?.(''))
+            .catch(() => undefined),
+        ),
+      );
     };
-    const apply = async () => {
-      const chosen = deviceSettings.get().audioOutput;
-      const id = chosen ? (findDevice((await listAudioDevices()).outputs, chosen)?.id ?? '') : '';
-      await native.outputAudioSink(id).catch(() => window.__worshipQSink?.(id));
-    };
-    void apply();
-    // Settings tells this window directly when the output changes.
+    void sink.chosen();
+    // A change of the output, in Settings or on the Present page, is told to this window.
     let stop: (() => void) | undefined;
-    void listen(AUDIO_OUTPUT_EVENT, () => void apply()).then((unlisten) => {
+    void listen(AUDIO_OUTPUT_EVENT, () => void sink.chosen()).then((unlisten) => {
       if (active) stop = unlisten;
       else unlisten();
     });
@@ -180,6 +190,9 @@ function useAudioOutput(): string {
       active = false;
       stop?.();
     };
-  }, []);
-  return sinkId;
+  }, [sink]);
+  // Runs once the video is on the page.
+  useEffect(() => {
+    if (videoUrl) void sink.videoShown();
+  }, [sink, videoUrl]);
 }
