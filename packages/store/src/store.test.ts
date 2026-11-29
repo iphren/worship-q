@@ -1055,6 +1055,16 @@ describe('run sheets', () => {
     await store.removeItem('missing');
   });
 
+  it('gives an added item the identifier asked for, unless another item has it', async () => {
+    const first = await store.ensureRunSheet(workspaceId, '2026-10-11');
+    const second = await store.ensureRunSheet(workspaceId, '2026-10-18');
+    expect((await store.addItem(first.id, songs[0]!, undefined, 'mine')).id).toBe('mine');
+    const other = await store.addItem(second.id, songs[1]!, undefined, 'mine');
+    expect(other.id).not.toBe('mine');
+    expect((await store.listItems(first.id)).map((item) => item.id)).toEqual(['mine']);
+    expect((await store.listItems(second.id)).map((item) => item.id)).toEqual([other.id]);
+  });
+
   it('treats an empty run sheet as nothing planned', async () => {
     const sheet = await store.ensureRunSheet(workspaceId, '2026-10-11');
     expect(await store.getPlannedRunSheet(workspaceId, '2026-10-11')).toBeNull();

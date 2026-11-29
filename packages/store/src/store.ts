@@ -1107,9 +1107,15 @@ export class Store {
     };
   }
 
-  private newItem(runSheetId: string, songId: string, position: number, now: string): RunSheetItem {
+  private newItem(
+    runSheetId: string,
+    songId: string,
+    position: number,
+    now: string,
+    id = this.env.newId(),
+  ): RunSheetItem {
     return {
-      id: this.env.newId(),
+      id,
       runSheetId,
       songId,
       position,
@@ -1121,13 +1127,19 @@ export class Store {
 
   /**
    * Adds a song to a run sheet, at `index` or else at the end. The same song may be added
-   * more than once.
+   * more than once. The item takes `id` when it is given and no other item has it.
    */
-  async addItem(runSheetId: string, songId: string, index?: number): Promise<RunSheetItem> {
+  async addItem(
+    runSheetId: string,
+    songId: string,
+    index?: number,
+    id?: string,
+  ): Promise<RunSheetItem> {
     const now = this.env.now();
     const items = await this.listItems(runSheetId);
     const at = Math.max(0, Math.min(items.length, index ?? items.length));
-    const item = this.newItem(runSheetId, songId, at, now);
+    const free = id !== undefined && !(await this.hasItem(id));
+    const item = this.newItem(runSheetId, songId, at, now, free ? id : undefined);
     items.splice(at, 0, item);
     await this.db.batch([
       ...this.reposition(items, now),
@@ -1143,10 +1155,7 @@ export class Store {
    */
   async restoreItem(item: RunSheetItem): Promise<boolean> {
     if (!(await this.getRunSheet(item.runSheetId))) return false;
-    const existing = await this.db.select<Row>('SELECT 1 FROM run_sheet_item WHERE id = ?', [
-      item.id,
-    ]);
-    if (existing.length > 0) return false;
+    if (await this.hasItem(item.id)) return false;
     const now = this.env.now();
     const items = await this.listItems(item.runSheetId);
     const at = Math.max(0, Math.min(items.length, item.position));
@@ -1158,6 +1167,11 @@ export class Store {
       this.touchRunSheet(item.runSheetId, now),
     ]);
     return true;
+  }
+
+  private async hasItem(id: string): Promise<boolean> {
+    const rows = await this.db.select<Row>('SELECT 1 FROM run_sheet_item WHERE id = ?', [id]);
+    return rows.length > 0;
   }
 
   private reposition(ordered: RunSheetItem[], now: string): Statement[] {

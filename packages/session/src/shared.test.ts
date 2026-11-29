@@ -3,7 +3,7 @@
  * commands), as follower (sending commands, rendering from snapshots) and as viewer.
  */
 import { DEFAULT_EXPIRY_MS } from '@worship-q/live-state';
-import type { CommandOrigin, LiveSnapshot, OperatorCommand } from '@worship-q/protocol';
+import type { CommandOrigin, LiveSnapshot, OperatorCommand, Passage } from '@worship-q/protocol';
 import { Store } from '@worship-q/store';
 import {
   createTestEnv,
@@ -148,6 +148,85 @@ describe('commands from other devices (M2.1, D24)', () => {
       result: 'rejected',
     });
     expect((await session.viewLive())!.entries.map((e) => e.song.title)).toEqual(['A', 'B']);
+  });
+});
+
+describe('items added on this device', () => {
+  const PHONE: CommandOrigin = { kind: 'phone', grantId: 'g', name: 'Phone' };
+  const passage: Passage = {
+    reference: 'MRK.15.5',
+    texts: [
+      {
+        version: 'BSB',
+        credit: 'BSB',
+        provider: 'freeuse',
+        copyright: 'Public domain',
+        fumsToken: null,
+        units: [
+          {
+            chapter: 15,
+            verses: [5],
+            label: '5',
+            lines: [{ text: 'But Jesus still made no reply.', indent: 0 }],
+          },
+        ],
+      },
+    ],
+  };
+  let added: string[];
+  beforeEach(() => {
+    added = [];
+    session.onAdding((id) => added.push(id));
+  });
+
+  it('are told by the identifier they then have, before they are in the run sheet', async () => {
+    const a = await song('A', 'a1');
+    const order: string[] = [];
+    const addItem = store.addItem.bind(store);
+    store.addItem = async (...args) => {
+      order.push('added');
+      return addItem(...args);
+    };
+    session.onAdding(() => order.push('told'));
+    const item = await session.addSong(SUNDAY, a.id);
+    const verse = await session.addPassage(SUNDAY, passage);
+    expect(added).toEqual([item.id, verse!.id]);
+    expect(order).toEqual(['told', 'added', 'told', 'added']);
+  });
+
+  it('are not told for other devices, or for a removed item put back', async () => {
+    const a = await song('A', 'a1');
+    const item = await session.addSong(SUNDAY, a.id);
+    added = [];
+    await session.removeItem(item.id);
+    await session.restoreItem(item, null);
+    await session.remoteEdit('r1', { type: 'addItem', songId: a.id });
+    await session.remotePassage('r2', { type: 'addPassage', passage });
+    await session.remoteWebsite('r3', { type: 'addWebsite', url: 'https://example.org/' });
+    await session.applyOperatorCommand('r4', { type: 'addItem', songId: a.id }, ORIGIN);
+    expect((await session.viewLive())!.entries).toHaveLength(5);
+    expect(added).toEqual([]);
+  });
+
+  it('take the command’s identifier from another operator device, and not from a phone', async () => {
+    const a = await song('A', 'a1');
+    const ids = async () => (await session.viewLive())!.entries.map((entry) => entry.item.id);
+    await session.applyOperatorCommand('c1', { type: 'addItem', songId: a.id }, ORIGIN);
+    await session.applyOperatorCommand('c2', { type: 'addPassage', passage }, ORIGIN);
+    expect(await ids()).toEqual(['c1', 'c2']);
+    await session.applyOperatorCommand('c3', { type: 'addItem', songId: a.id }, PHONE);
+    expect(await ids()).toHaveLength(3);
+    expect(await ids()).not.toContain('c3');
+  });
+
+  it('are told by a follower as it sends them, under the command’s identifier', async () => {
+    const a = await song('A', 'a1');
+    let count = 0;
+    session.follow({ send: () => `cmd-${++count}` });
+    expect((await session.addSong(SUNDAY, a.id)).id).toBe('cmd-1');
+    await session.addPassage(SUNDAY, passage);
+    await session.restoreItem(await session.addSong(SUNDAY, a.id), null);
+    expect(added).toEqual(['cmd-1', 'cmd-2', 'cmd-3']);
   });
 });
 

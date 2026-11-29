@@ -574,6 +574,24 @@ describe('operators together (M2)', () => {
     ]);
   });
 
+  it('lets each computer know its own items when both add the same song at once', async () => {
+    const { a, b, song } = await venue();
+    const own: Record<'a' | 'b', string[]> = { a: [], b: [] };
+    a.session.onAdding((id) => own.a.push(id));
+    b.session.onAdding((id) => own.b.push(id));
+    await Promise.all([
+      b.session.addSong(SUNDAY, song.id),
+      a.session.addSong(SUNDAY, song.id),
+      b.session.addSong(SUNDAY, song.id),
+    ]);
+    await settle();
+    expect(own.a).toHaveLength(1);
+    expect(own.b).toHaveLength(2);
+    const added = (await a.session.viewLive())!.entries.slice(1).map((entry) => entry.item.id);
+    expect([...added].sort()).toEqual([...own.a, ...own.b].sort());
+    expect(b.session.snapshot?.items.slice(1).map((item) => item.itemId)).toEqual(added);
+  });
+
   it('keeps a follower’s commands in order behind an add that waits for the song to be sent', async () => {
     const content = contentServer();
     const { a, b, song } = await venue({ content });

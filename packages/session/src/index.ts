@@ -441,6 +441,7 @@ export class Session {
   private version_ = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
+  private readonly addingListeners = new Set<(itemId: string) => void>();
   private readonly expiryMs: number;
   private readonly remoteEditIds: string[] = [];
   readonly role: DeviceRole;
@@ -544,6 +545,20 @@ export class Session {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Tells `listener` the identifier of each item added on this device, before the item is in
+   * any run sheet, including one a follower asks the coordinator to add. Items added by
+   * other devices, phones included, and removed items put back are not told.
+   */
+  onAdding(listener: (itemId: string) => void): () => void {
+    this.addingListeners.add(listener);
+    return () => this.addingListeners.delete(listener);
+  }
+
+  private adding(itemId: string): void {
+    for (const listener of [...this.addingListeners]) listener(itemId);
   }
 
   /** Today in the workspace timezone. */
@@ -1041,9 +1056,13 @@ export class Session {
   /**
    * A run-sheet edit from a remote controller, made to the live run sheet only. Null when it
    * cannot be applied, or when the same identifier was applied before. Like the operator's
-   * edits, it never changes what is on screen.
+   * edits, it never changes what is on screen. An added item takes `itemId` when given.
    */
-  remoteEdit(id: string, command: RemoteEditCommand): Promise<RunSheetChange | null> {
+  remoteEdit(
+    id: string,
+    command: RemoteEditCommand,
+    itemId?: string,
+  ): Promise<RunSheetChange | null> {
     return this.mutate(async () => {
       if (!this.isLive || !this.live_ || this.remoteEditIds.includes(id)) return null;
       const runSheetId = this.live_.runSheetId;
@@ -1062,7 +1081,7 @@ export class Session {
             : after === null
               ? 0
               : index(after) + 1;
-        const item = await this.store.addItem(runSheetId, song.id, at);
+        const item = await this.store.addItem(runSheetId, song.id, at, itemId);
         change = { kind: 'added', item, title: song.title };
       } else if (command.type === 'removeItem') {
         const item = items[index(command.itemId)];
@@ -1206,15 +1225,16 @@ export class Session {
       const sheet = await this.editable(date);
       if (this.relay_ && date === this.liveDate) {
         // A live run-sheet edit from a follower goes to the coordinator (decision D24), which
-        // places it the same way.
-        this.relay_.send(
+        // places it the same way, under the identifier the command was sent with.
+        const sent = this.relay_.send(
           afterItemId === undefined
             ? { type: 'addItem', songId }
             : { type: 'addItem', songId, afterItemId },
         );
+        if (sent) this.adding(sent);
         const now = this.nowIso();
         return {
-          id: this.store.newId(),
+          id: sent || this.store.newId(),
           runSheetId: sheet.id,
           songId,
           position: this.snapshot_?.items.length ?? 0,
@@ -1232,7 +1252,9 @@ export class Session {
         );
         if (index >= 0) at = index + 1;
       }
-      return this.store.addItem(sheet.id, songId, at);
+      const id = this.store.newId();
+      this.adding(id);
+      return this.store.addItem(sheet.id, songId, at, id);
     });
   }
 
@@ -1240,7 +1262,8 @@ export class Session {
    * Adds a Bible passage to a date's run sheet as a new item (B6, B7). In the live run sheet,
    * without `afterItemId` it goes right after the item being presented, or at the end when
    * none is; elsewhere at the end. `present` presents its first slide. From a follower it is
-   * sent to the coordinator, which makes the item, and nothing is returned.
+   * sent to the coordinator, which makes the item under the identifier the command was sent
+   * with, and nothing is returned.
    */
   addPassage(
     date: IsoDate,
@@ -1250,16 +1273,19 @@ export class Session {
     return this.mutate(async () => {
       const sheet = await this.editable(date);
       if (this.relay_ && date === this.liveDate) {
-        this.relay_.send({
+        const sent = this.relay_.send({
           type: 'addPassage',
           passage,
           ...(options.afterItemId !== undefined ? { afterItemId: options.afterItemId } : {}),
           ...(options.present ? { present: true } : {}),
         });
+        if (sent) this.adding(sent);
         return null;
       }
       await this.liveWhenEdited(sheet);
-      return (await this.placePassage(sheet, passage, options)).item;
+      const itemId = this.store.newId();
+      this.adding(itemId);
+      return (await this.placePassage(sheet, passage, { ...options, itemId })).item;
     });
   }
 
@@ -1267,12 +1293,12 @@ export class Session {
   private async placePassage(
     sheet: RunSheet,
     passage: Passage,
-    options: { afterItemId?: string | null; present?: boolean },
+    options: { afterItemId?: string | null; present?: boolean; itemId?: string },
   ): Promise<{ item: RunSheetItem; title: string }> {
     const live = this.isLive && this.live_?.runSheetId === sheet.id ? this.live_ : null;
     const at = await this.placeFor(sheet, options.afterItemId);
     const song = await this.store.createSong(this.workspace_.id, passageSongFields(passage));
-    const item = await this.store.addItem(sheet.id, song.id, at);
+    const item = await this.store.addItem(sheet.id, song.id, at, options.itemId);
     if (options.present && live) {
       const first = songPieces(song, 1)[0];
       if (first) await this.apply({ type: 'playPiece', itemId: item.id, pieceId: first.id });
@@ -1332,8 +1358,13 @@ export class Session {
   /**
    * A passage from a phone or another operator device, added to the live run sheet by the
    * coordinator (B15, B26). Null when nothing is live, or the same identifier was applied.
+   * The item takes `itemId` when given.
    */
-  remotePassage(id: string, command: AddPassageCommand): Promise<RunSheetChange | null> {
+  remotePassage(
+    id: string,
+    command: AddPassageCommand,
+    itemId?: string,
+  ): Promise<RunSheetChange | null> {
     return this.mutate(async () => {
       if (!this.isLive || !this.live_ || this.relay_ || this.remoteEditIds.includes(id)) {
         return null;
@@ -1343,6 +1374,7 @@ export class Session {
       const { item, title } = await this.placePassage(sheet, command.passage, {
         afterItemId: command.afterItemId,
         present: command.present,
+        itemId,
       });
       this.remoteEditIds.push(id);
       if (this.remoteEditIds.length > REMOTE_EDIT_MEMORY) this.remoteEditIds.shift();
@@ -1754,23 +1786,26 @@ export class Session {
   /**
    * A command from another operator device or a phone, applied here as the coordinator
    * (decisions D24, D25). Its identifier comes with it, so one sent again after a
-   * reconnection is applied once. Run-sheet edits report the change for the notice.
+   * reconnection is applied once. Run-sheet edits report the change for the notice. A song or
+   * passage another operator device adds takes the command's identifier, which is how that
+   * device knows its own item when the snapshot brings it.
    */
   applyOperatorCommand(
     id: string,
     command: OperatorCommand,
-    _origin: CommandOrigin,
+    origin: CommandOrigin,
   ): Promise<OperatorCommandOutcome> {
     if (this.relay_ || this.isViewer) return Promise.resolve({ result: 'rejected' });
+    const itemId = origin.kind === 'operator' ? id : undefined;
     switch (command.type) {
       case 'addItem':
       case 'removeItem':
       case 'moveItem':
-        return this.remoteEdit(id, command).then((change) =>
+        return this.remoteEdit(id, command, itemId).then((change) =>
           change ? { result: 'applied', change } : { result: 'rejected' },
         );
       case 'addPassage':
-        return this.remotePassage(id, command).then((change) =>
+        return this.remotePassage(id, command, itemId).then((change) =>
           change ? { result: 'applied', change } : { result: 'rejected' },
         );
       case 'addWebsite':

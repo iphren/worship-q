@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode
 import { useApp, useCloud, useQuery, useSession } from '../app/context';
 import { useWebsiteTitle, websiteFor, websiteTitle } from '../app/websiteTitle';
 import { t } from '@worship-q/i18n/desktop';
+import { useShowAddedAtEnd } from '../lib/addedAtEnd';
 import { useEdgeScroll } from '../lib/edgeScroll';
 import { scrollAlong, scroller, scrollToNearest, span } from '../lib/presentLayout';
 import { dropIndex, inside, useFileDrop, type Point } from '../lib/fileDrop';
@@ -128,6 +129,13 @@ export function RunSheetEditor(props: {
   useEffect(() => {
     if (props.live && !dragging.current) scrollRowIntoView(listRef.current, props.activeItemId);
   }, [props.live, props.activeItemId, activeShown]);
+  // After the two above, so an item added at the end and presented at once is shown whole.
+  useShowAddedAtEnd(
+    listRef,
+    view?.date === date ? view : undefined,
+    dragging,
+    `${props.keyedItemId ?? ''} ${props.activeItemId ?? ''}`,
+  );
   const grab = useRef<{
     y: number;
     scroll: number;
