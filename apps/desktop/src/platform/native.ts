@@ -59,6 +59,8 @@ export const native = {
    * on iOS without Apple's entitlement, and on desktops.
    */
   deviceName: () => invoke<string | null>('device_name'),
+  /** The invitation link that started the iPhone or iPad app, which tao does not pass on. */
+  launchLink: () => invoke<string | null>('launch_link'),
   uploadBackground: (server: string, token: string, fileName: string) =>
     invoke<void>('upload_background', { server, token, fileName }),
   downloadBackground: (server: string, token: string, fileName: string) =>

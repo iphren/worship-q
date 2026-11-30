@@ -95,7 +95,7 @@ ndk-context = "0.1"
 # iOS's mDNS through the system's Bonjour (bonjour.rs), which waits on poll().
 [target.'cfg(target_os = "ios")'.dependencies]
 libc = "0.2"
-# The device's name from UIKit (device_name.rs).
+# The device's name from UIKit (device_name.rs), and the launch link (launch_link.rs).
 objc2 = "0.6"
 objc2-foundation = "0.3"
 

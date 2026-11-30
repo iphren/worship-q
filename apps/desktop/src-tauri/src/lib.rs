@@ -24,6 +24,7 @@ mod fonts;
 mod instances;
 mod keychain;
 mod lan;
+mod launch_link;
 mod media;
 #[cfg(desktop)]
 mod obs;
@@ -260,6 +261,7 @@ pub fn run() {
             #[cfg(desktop)]
             obs::obs_read_config,
             device_name::device_name,
+            launch_link::launch_link,
             remote_list::remote_list_read,
             remote_list::remote_list_write,
             workspaces::list_workspaces,
@@ -269,8 +271,14 @@ pub fn run() {
             web::fetch_page_start,
             web::youtube_length,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Worship Q");
+        .build(tauri::generate_context!())
+        .inspect(|_| {
+            // After tao has made its scene delegate, before iOS connects the first scene.
+            #[cfg(target_os = "ios")]
+            launch_link::watch();
+        })
+        .expect("error while running Worship Q")
+        .run(|_, _| {});
 }
 
 const WEBSITE: &str = "https://worship-q.com";

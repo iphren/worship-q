@@ -4,6 +4,7 @@ import { t } from '@worship-q/i18n/desktop';
 import { readScanned } from '@worship-q/protocol';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { native } from '../platform/native';
+import { followLinks } from './links';
 import { listStore } from './listStore';
 import { grantAccount, lastOpened, openInvitation, remove, type RemoteEntry } from './remoteList';
 import { RemoteWorkspace } from './RemoteWorkspace';
@@ -55,25 +56,19 @@ export function MobileApp() {
   };
 
   useEffect(() => {
-    let active = true;
-    let stopLinks: (() => void) | null = null;
-    void (async () => {
-      await listStore.load();
-      // An invitation link that opened the app wins over the workspace used last.
-      const launched = await getCurrent().catch(() => null);
-      if (!active) return;
-      const fromLink = launched?.[0] ? openText(launched[0]) : null;
-      const entry = fromLink ?? lastOpened(listStore.list);
-      if (entry) {
-        opened(entry);
-        setOpenId(entry.id);
-      }
-      stopLinks = await onOpenUrl((urls) => urls[0] && show(openText(urls[0])));
-    })();
-    return () => {
-      active = false;
-      stopLinks?.();
-    };
+    return followLinks(
+      { getCurrent, launchLink: native.launchLink, onOpenUrl },
+      () => listStore.load(),
+      (link) => {
+        // An invitation link that opened the app wins over the workspace used last.
+        const entry = (link ? openText(link) : null) ?? lastOpened(listStore.list);
+        if (entry) {
+          opened(entry);
+          setOpenId(entry.id);
+        }
+      },
+      (link) => show(openText(link)),
+    );
   }, []);
 
   const entry = list.entries.find((candidate) => candidate.id === openId) ?? null;
