@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.17.0](https://github.com/iphren/worship-q/compare/v2.16.0...v2.17.0) (2026-11-30)
+
+
+### Features
+
+* **desktop:** change audio devices from the Present page ([0ef0345](https://github.com/iphren/worship-q/commit/0ef0345c5462a67ce4ca9579e92b6f2a2f3133fe))
+* **desktop:** preview any slide larger on the Present page ([6e7fc02](https://github.com/iphren/worship-q/commit/6e7fc029f6df3432b36813c199d55e2f85cc7f15))
+* **desktop:** scroll to items added at the end of a long run sheet ([1daa3de](https://github.com/iphren/worship-q/commit/1daa3de02db3f9b930e82e10540fdccde59d66e7))
+* **desktop:** show where a website's sound plays in the preview ([da6b2a5](https://github.com/iphren/worship-q/commit/da6b2a563e64c7b392a75851606ad86b526e4f34))
+
+
+### Bug Fixes
+
+* **desktop:** give the page the keyboard when the Mac app opens ([206922b](https://github.com/iphren/worship-q/commit/206922be92b11c02d32fa236b0d37786ded50a8a))
+* **desktop:** keep a video's sound on the chosen device when it is shown again ([910e881](https://github.com/iphren/worship-q/commit/910e8811200d60ff6b92b48153a88d9b7f9f8b13))
+* keep a video's progress bar moving after a click on it ([9b3490b](https://github.com/iphren/worship-q/commit/9b3490bc11d13ae103ef563322ac3aecfe88819b))
+* show a video seek on followers and phones before it is confirmed ([3eddef7](https://github.com/iphren/worship-q/commit/3eddef7b3cf58168c0a376bbbd4bb2a316708e43))
+
 ## [2.16.0](https://github.com/iphren/worship-q/compare/v2.15.0...v2.16.0) (2026-11-28)
 
 
