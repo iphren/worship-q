@@ -41,12 +41,12 @@ The panel names its log file, `paste-spike.log` in the probe's own data folder. 
 
 ### macOS, by hand (30 November 2026)
 
-The tester was asked to use Cmd+V and **Edit → Paste** for the files, including on the Calendar, Present and Library pages, and reported the session done. A second session covered the checks left over, and the tester reported that all were tried, then said that cloud files were not. A third, short session covered a cloud file. The log has 29 pastes: 13, 13 and 3. **It does not record the page, whether a paste came from the shortcut or the menu, or a paste that never reached the page.**
+The tester was asked to use Cmd+V and **Edit → Paste** for the files, including on the Calendar, Present and Library pages, and reported the session done. A second session covered the checks left over, and the tester reported that all were tried, then said that cloud files were not. Short sessions then covered a OneDrive file, text fields and an iCloud file. The log has 35 pastes: 13, 13, 3, 4 and 2. **It does not record the page, whether a paste came from the shortcut or the menu, or a paste that never reached the page.**
 
-- [x] **Each of the 29 `paste` events had one native read**: 23 immediate and 6 delayed on purpose. All 29 were trusted, 26 with nothing on the page focused (`body`) and 3 in text fields. The first session has 2 pastes of one file, 6 of seven items, 2 of a screenshot, 2 of a browser image and one delayed paste of a file. The 6 match two pastes on each of three pages, but the log cannot confirm that.
-- [x] **The page got no `keydown` for any of the 29**, as in the automatic checks. The tester confirmed that the first paste used Cmd+V.
+- [x] **Each of the 35 `paste` events had one native read**: 29 immediate and 6 delayed on purpose. All 35 were trusted, 28 with nothing on the page focused (`body`) and 7 in text fields. The first session has 2 pastes of one file, 6 of seven items, 2 of a screenshot, 2 of a browser image and one delayed paste of a file. The 6 match two pastes on each of three pages, but the log cannot confirm that.
+- [x] **The page got no `keydown` for any of the 35**, as in the automatic checks. The tester confirmed that the first paste used Cmd+V.
 - [x] **The first Cmd+V worked without a click inside the probe**, the tester reported. The probe had been open for over two hours, and the paste came 0.6 s after the app became active. The automatic problem, where `TaoView` had the keyboard, was not seen. This was one launch, and the probe did not record what had the keyboard, so M1's walkthrough must check the first paste soon after launch. Give the webview the keyboard when the window opens only if the problem is seen there. If so, check that this does not take the keyboard from another app or the slideshow.
-- [x] **A focused text field also gets the `paste` event**: 2 pastes in the panel's field and 1 in another `input`, with one native read each. A copied file does not make the webview skip the event, so C2's check for text fields is needed.
+- [x] **A focused text field also gets the `paste` event**: 4 pastes in the panel's field and 3 in another `input`, with one native read each. A copied file does not make the webview skip the event, so C2's check for text fields is needed.
 - [x] **Pasting copied files in a text field or a search field types their names there**, the tester reported. This is ordinary paste, as C2 expects, so M1 must leave it alone: adding files as well would do two things for one paste. The code does not give the run sheet's or Library's search field the focus automatically, but a click or the search shortcut does. While one keeps the focus, paste types names and the check dialog does not open. M1's walkthrough should cover this, and the guide should say to click outside the field first.
 - [x] **No paste by hand had a button as its target.** The tester reported trying it, but the log does not record clicks. WebKit on macOS does not normally focus a button when it is clicked, which would leave the target as `body`. The automatic checks focused the button from code and got one event each time. Focusing it with the keyboard was not recorded.
 - [x] **Returning to the app, and closing another window.** The tester reported trying both and no failures. The Mac's log shows pastes 0.8 to 1.7 s after the app became active again, but not how it was activated. It also shows a second webview open for 8 s. It does not name it, but it fits the slideshow. A paste reached the main window while it was open, and another 1.7 s after it closed.
@@ -74,8 +74,8 @@ The macOS 27.2 SDK (`NSPasteboard.h`) says that an app reading the general paste
 
 By hand, 30 November 2026:
 
-- [x] **macOS never asked**, the tester reported before the cloud file session.
-- [x] **All 31 reads worked**: 23 immediate, 6 delayed and 2 with no paste. 24 gave paths and 7 gave image data.
+- [x] **macOS never asked**, the tester reported before the OneDrive, text field and iCloud sessions.
+- [x] **All 37 reads worked**: 29 immediate, 6 delayed and 2 with no paste. 30 gave paths and 7 gave image data.
 - [x] **`access` was 2 before and after every read, including before the first.** With macOS in that state, the late read and the read without a paste worked too. **These results do not show that macOS would treat a read after `paste` as related to it.**
 - [x] **It was not specific to Worship Q.** The header says an app that has never made macOS ask reports 0. A new throwaway app with its own identifier, opened through Launch Services, read only `accessBehavior` from the general pasteboard, not its types or contents. It also got 2. It still got 2 with `EnablePasteboardPrivacyDeveloperPreview` on, first as a launch argument, then saved for that app alone. The app and setting were removed. Why this Mac reports 2 is not known, and no state where macOS would ask was found.
 - [x] **The probe was signed**, which earlier notes missed. `scripts/dev-runner.sh` signed it with the Developer ID and the release identifier, `com.worship-q.desktop`, despite the identifier in `paste-spike.conf.json`. It was still not a release build: it was a bare program without the hardened runtime, started from a development tool. macOS may link its clipboard permission to the installed app's, so a remembered answer might affect both.
@@ -91,7 +91,7 @@ Whatever the result, M1 should not stay silent when `paste` reports files but th
 
 By hand, 30 November 2026:
 
-- [x] **Finder gives file references.** All 60 paths logged, repeats included, came from one, so M1 needs `filePathURL`. Each of the 57 in the test folder became an ordinary path under `/Users`, including names with spaces and Chinese, folders and the 300 MB video.
+- [x] **Finder gives file references.** All 70 paths logged, repeats included, came from one, so M1 needs `filePathURL`. Each of the 65 in the test folder became an ordinary path under `/Users`, including names with spaces and Chinese, folders and the 300 MB video.
 - [x] **Reading paths was quick**: 0.1 to 2.6 ms on the main thread. Copying the video did not slow it down.
 - [x] **The long path works on macOS.** The 354-character path came back in full in all 5 reads: 4 after pastes and 1 without.
 - [x] **The order is not alphabetical.** Seven items arrived as `transparent image.png`, the long-named folder, `诗歌 幻灯片.pptx`, `a first.pdf`, `a folder`, `big video.mp4`, `z last.txt`. All 6 pastes gave the same order, and the page's item types matched it. It was one copy, so this does not show how Finder chooses the order. The check dialog needs to show the order clearly.
@@ -100,7 +100,9 @@ By hand, 30 November 2026:
 Still open:
 
 - [ ] Compare the order with Finder's, using different views, sort orders and ways of selecting.
-- [x] **Pasting did not leave the cloud file downloaded.** The log has 3 pastes of one `.pptx` outside the test folder, with its path hidden. Each gave one path, in 0.2 to 0.7 ms. The tester confirmed that the files used were cloud-only and were not downloaded. The cloud service was not recorded, so this covers one service at most. M1.3 checks each file after its path is read, and that could still start a download. M1 must test its check dialog with a cloud-only file, and the upload after it.
+- [x] **OneDrive: pasting did not leave the file downloaded.** The log has 3 pastes of one `.pptx` outside the test folder, with its path hidden. Each gave one path, in 0.2 to 0.7 ms. The tester confirmed that it was cloud-only and was not downloaded.
+- [x] **iCloud: pasting did not leave the file downloaded.** The log has 2 pastes of one `.pptx` outside the test folder, with its path hidden. Each gave one path, in 0.2 to 0.3 ms. The tester confirmed that it was cloud-only before the copy and after the pastes.
+- [x] **Reading a path is only the first step.** M1.3 checks each file afterwards, and that could still start a download. M1 must test its check dialog with a cloud-only file from each service, and the upload after it.
 - [ ] A file on a network drive: record the time. There is no result for one.
 
 ### Windows
@@ -138,7 +140,7 @@ Still open:
 
 ## Findings so far
 
-- Listen for the webview's `paste` event, not the shortcut or the menu. On macOS, all 29 pastes by hand fit this, including the first Cmd+V. Windows still has to confirm it. `beforepaste` is not needed.
+- Listen for the webview's `paste` event, not the shortcut or the menu. On macOS, all 35 pastes by hand fit this, including the first Cmd+V. Windows still has to confirm it. `beforepaste` is not needed.
 - On macOS, the first Cmd+V by hand worked without a click, so giving the webview the keyboard when the window opens is not planned. M1's walkthrough checks the first paste soon after launch.
 - A paste in a text field also gives the event, and types the files' names there. C2 must check for a text field and leave the paste alone. Pastes can overlap, so M1.2 must ignore new ones during a read.
 - On macOS, read file URLs on the main thread and resolve each with `filePathURL`. This gave the right paths from Finder as well as from private pasteboards. macOS never asked, but **this has not been tried where macOS restricts the clipboard**, so M1 may still need to read them another way.
