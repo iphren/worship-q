@@ -5,6 +5,7 @@ import { t } from '@worship-q/i18n/desktop';
 import { COLUMN_REM } from '../lib/presentLayout';
 import { slideKeyLabel } from '../lib/shortcuts';
 import { DeckBadge } from './DeckBadge';
+import { Icon } from './Icon';
 import { PassageWarnings } from './PassageWarnings';
 import { SlideImage } from './SlideImage';
 import { VideoTile } from './VideoStatus';
@@ -54,6 +55,8 @@ export function ItemSlides(props: {
   /** Set on the presented slide's button. */
   activeRef: Ref<HTMLButtonElement>;
   onPlay(pieceId: string): void;
+  /** Opens the hover preview on a slide, with its magnifier. */
+  onPreview(pieceId: string): void;
   onEdit(): void;
   /** Set to flash the item, a new count restarting it; null for no flash. */
   flash: number | null;
@@ -80,53 +83,77 @@ export function ItemSlides(props: {
           const shaded = isLyrics(entry.song) && piece.blockIndex % 2 === 1;
           const active = presented?.itemId === entry.item.id && presented.pieceId === piece.id;
           return (
-            <button
+            // The magnifier lies over the slide rather than in it: a button cannot hold
+            // another, and a viewer's slides are disabled. The card is what the pointer is
+            // over, so the hover preview works for a viewer too.
+            <div
               key={piece.id}
-              ref={active ? props.activeRef : undefined}
-              // A viewer sees the slides but cannot present them.
-              disabled={viewOnly}
-              // A click leaves the focus where it was. On Windows, WebView2 would otherwise focus
-              // the slide and, at the next key press, ring it over the presented slide's border.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => props.onPlay(piece.id)}
-              className={`relative rounded-md border-2 text-center ${piece.image ? 'p-0.5' : 'min-h-16 px-2 py-2'} text-sm leading-snug ${
-                active
-                  ? live?.blank
-                    ? 'border-amber-400 bg-amber-900/30'
-                    : 'border-emerald-500 bg-emerald-900/40'
-                  : // Alternate a lyrics song's styles by block so its slides read as
-                    // groups; decks, PDFs, images, videos and websites keep one style.
-                    shaded
-                    ? `border-sky-700 bg-sky-900/60 ${viewOnly ? '' : 'hover:border-sky-500'}`
-                    : `border-slate-700 bg-slate-800 ${viewOnly ? '' : 'hover:border-slate-500'}`
-              } ${piece.indexInBlock === 0 ? '' : 'opacity-95'}`}
+              data-piece-id={piece.id}
+              className="slide-card relative grid min-w-0 grid-cols-1"
             >
-              {keyLabel && (
-                <kbd
-                  className={`absolute -top-0.5 -left-0.5 rounded-tl-md rounded-br-md px-1 font-sans text-[10px] leading-4 font-semibold ${shaded ? 'bg-indigo-300 text-indigo-950' : 'bg-indigo-600 text-slate-100'}`}
-                >
-                  {keyLabel}
-                </kbd>
-              )}
-              {isLastShown(live, presented, entry, piece.id) && <LastShownChip />}
-              {entry.song.video ? (
-                <VideoTile video={entry.song.video} />
-              ) : piece.image && entry.song.deck ? (
-                <SlideImage
-                  image={piece.image}
-                  className="w-full rounded-sm"
-                  style={{
-                    aspectRatio: `${entry.song.deck.width} / ${entry.song.deck.height}`,
-                  }}
-                />
-              ) : (
-                piece.lines.map((line) => (
-                  <span key={line.id} className="block truncate whitespace-pre">
-                    {line.text}
-                  </span>
-                ))
-              )}
-            </button>
+              <button
+                ref={active ? props.activeRef : undefined}
+                // A viewer sees the slides but cannot present them.
+                disabled={viewOnly}
+                // A click leaves the focus where it was. On Windows, WebView2 would otherwise focus
+                // the slide and, at the next key press, ring it over the presented slide's border.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onPlay(piece.id)}
+                className={`relative rounded-md border-2 text-center ${viewOnly ? 'pointer-events-none' : ''} ${piece.image ? 'p-0.5' : 'min-h-16 px-2 py-2'} text-sm leading-snug ${
+                  active
+                    ? live?.blank
+                      ? 'border-amber-400 bg-amber-900/30'
+                      : 'border-emerald-500 bg-emerald-900/40'
+                    : // Alternate a lyrics song's styles by block so its slides read as
+                      // groups; decks, PDFs, images, videos and websites keep one style.
+                      shaded
+                      ? `border-sky-700 bg-sky-900/60 ${viewOnly ? '' : 'hover:border-sky-500'}`
+                      : `border-slate-700 bg-slate-800 ${viewOnly ? '' : 'hover:border-slate-500'}`
+                } ${piece.indexInBlock === 0 ? '' : 'opacity-95'}`}
+              >
+                {keyLabel && (
+                  <kbd
+                    className={`absolute -top-0.5 -left-0.5 rounded-tl-md rounded-br-md px-1 font-sans text-[10px] leading-4 font-semibold ${shaded ? 'bg-indigo-300 text-indigo-950' : 'bg-indigo-600 text-slate-100'}`}
+                  >
+                    {keyLabel}
+                  </kbd>
+                )}
+                {isLastShown(live, presented, entry, piece.id) && <LastShownChip />}
+                {entry.song.video ? (
+                  <VideoTile video={entry.song.video} />
+                ) : piece.image && entry.song.deck ? (
+                  <SlideImage
+                    image={piece.image}
+                    className="w-full rounded-sm"
+                    style={{
+                      aspectRatio: `${entry.song.deck.width} / ${entry.song.deck.height}`,
+                    }}
+                  />
+                ) : (
+                  piece.lines.map((line) => (
+                    <span key={line.id} className="block truncate whitespace-pre">
+                      {line.text}
+                    </span>
+                  ))
+                )}
+              </button>
+              <button
+                type="button"
+                // All of it previews, the space around the icon too, so that a click just
+                // beside the icon does not present the slide.
+                className="slide-magnifier absolute right-0 bottom-0 z-10 h-9 w-9 items-end justify-end pr-2 pb-2 text-slate-100"
+                title={t('present.previewSlide')}
+                aria-label={t('present.previewSlide')}
+                // For the mouse and touch, like the preview itself: not a stop for Tab.
+                tabIndex={-1}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onPreview(piece.id)}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-600/60 shadow ring-1 shadow-black/30 ring-slate-400/40">
+                  <Icon name="magnifier" className="h-4 w-4" />
+                </span>
+              </button>
+            </div>
           );
         })}
       </div>

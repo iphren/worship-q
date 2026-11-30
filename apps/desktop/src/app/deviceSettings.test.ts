@@ -57,12 +57,32 @@ describe('device settings (M3.1)', () => {
     expect(createDeviceSettings(() => storage).get().presentLayout).toBe('vertical');
   });
 
+  it('keeps the hover preview’s corner and size across a restart, top left and medium by default', () => {
+    const disk = new Map<string, string>([
+      ['wq.device', JSON.stringify({ previewCorner: 'middle', previewSize: 'huge' })],
+    ]);
+    const storage = {
+      getItem: (k: string) => disk.get(k) ?? null,
+      setItem: (k: string, v: string) => void disk.set(k, v),
+    };
+    const first = createDeviceSettings(() => storage);
+    expect(first.get()).toMatchObject({ previewCorner: 'top-left', previewSize: 'medium' });
+    first.set({ previewCorner: 'bottom-right' });
+    first.set({ previewSize: 'large' });
+    expect(createDeviceSettings(() => storage).get()).toMatchObject({
+      previewCorner: 'bottom-right',
+      previewSize: 'large',
+    });
+  });
+
   it('falls back to an operator device when storage is missing or damaged', () => {
     const defaults = {
       viewerMode: false,
       simpleView: false,
       swapArrows: false,
       presentLayout: 'horizontal',
+      previewCorner: 'top-left',
+      previewSize: 'medium',
       audioOutput: null,
       audioInput: null,
       audioMonitor: null,

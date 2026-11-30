@@ -1584,6 +1584,75 @@ describe('video items (media uploads M5.4, M6.1)', () => {
     },
   );
 
+  it('previews a video without changing the live state, then presents it from where it was left', async () => {
+    await presentVideo();
+    await session.videoSeek({ seconds: 42 });
+    await session.next();
+    const itemId = (await session.viewLive())!.entries[0]!.item.id;
+    const before = structuredClone(session.live);
+    const version = session.version;
+    expect(session.videoClock(itemId)).toBeNull();
+    expect(session.videoResumesAt(itemId, 90)).toBe(42);
+    const frame = await session.previewFrame(itemId, VIDEO_PIECE_ID, mediaUrl);
+    expect(frame!.video ?? null).toBeNull();
+    // The preview plays on for a while; the live state knows nothing of it.
+    env.advance(30_000);
+    expect(session.videoResumesAt(itemId, 90)).toBe(42);
+    expect(session.live).toEqual(before);
+    expect(session.version).toBe(version);
+    await session.play(itemId, VIDEO_PIECE_ID);
+    expect(session.video!.position).toBe(42);
+  });
+
+  it('gives a preview the live clock only while that item is presented', async () => {
+    await presentVideo();
+    const [first, second] = (await session.viewLive())!.entries;
+    await session.videoPlay(true);
+    const before = structuredClone(session.live);
+    expect(session.videoClock(first!.item.id)).toMatchObject({ playing: true, position: 0 });
+    expect(session.videoClock(second!.item.id)).toBeNull();
+    expect(session.live).toEqual(before);
+    // Left 12 seconds in, it starts there; left at its end, from the beginning.
+    env.advance(12_000);
+    await session.next();
+    expect(session.videoClock(first!.item.id)).toBeNull();
+    expect(session.videoResumesAt(first!.item.id, 90)).toBe(12);
+    expect(session.videoResumesAt(first!.item.id, 12.4)).toBe(0);
+    expect(session.videoResumesAt(second!.item.id, 90)).toBe(0);
+  });
+
+  it('previews on a follower without sending a command', async () => {
+    await presentVideo();
+    await session.videoSeek({ seconds: 42 });
+    await session.next();
+    const snapshot = { ...(await session.buildSnapshot('A'))!, revision: 1 };
+    const sent: unknown[] = [];
+    const follower = (await Session.open(store, { now: () => env.date() }, 'UTC')).session;
+    follower.follow({ send: (command) => void sent.push(command) });
+    await follower.applySnapshot(snapshot);
+    const [item, hymn] = (await follower.viewLive())!.entries;
+    const before = structuredClone(follower.live);
+    expect(follower.videoResumesAt(item!.item.id, 90)).toBe(42);
+    await follower.previewFrame(item!.item.id, VIDEO_PIECE_ID, mediaUrl);
+    await follower.previewFrame(hymn!.item.id, hymn!.pieces[0]!.id, mediaUrl);
+    expect(sent).toEqual([]);
+    expect(follower.live).toEqual(before);
+  });
+
+  it('previews a slide that is not on screen as it would show, also while blank', async () => {
+    await presentVideo();
+    await session.setBlank(true);
+    const hymn = (await session.viewLive())!.entries[1]!;
+    const preview = await session.previewFrame(hymn.item.id, hymn.pieces[0]!.id, mediaUrl);
+    expect(preview).toMatchObject({ blank: false, pieceId: hymn.pieces[0]!.id });
+    expect((await session.frame(mediaUrl)).blank).toBe(true);
+    expect(session.live!.presented!.pieceId).toBe(VIDEO_PIECE_ID);
+    await session.setBlank(false);
+    await session.play(hymn.item.id, hymn.pieces[0]!.id);
+    expect(await session.frame(mediaUrl)).toEqual(preview);
+    expect(await session.previewFrame('gone', 'x', mediaUrl)).toBeNull();
+  });
+
   it('forgets where a video was left when a new version replaces its file (U26)', async () => {
     const created = await presentVideo();
     await session.videoSeek({ seconds: 42 });

@@ -192,6 +192,12 @@ export const desktop = {
   'present.locate': 'Go to current slide',
   'present.noLyrics': 'This song has no lyrics.',
   'present.lastShown': 'Last shown',
+  'present.hoverPreview': 'Preview',
+  'present.previewSlide': 'Preview this slide',
+  'present.previewSize': 'Preview size',
+  'present.previewSmall': 'Small',
+  'present.previewMedium': 'Medium',
+  'present.previewLarge': 'Large',
 
   'output.title': 'Slideshow screen',
   'output.windowTitle': 'Worship Q — Slideshow',

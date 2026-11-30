@@ -58,6 +58,16 @@ const ICONS = {
       <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
     </>
   ),
+  magnifier: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-5-5M11 8v6M8 11h6" />
+    </>
+  ),
+  // A screen, small, medium and large.
+  sizeSmall: <rect x="8" y="9" width="8" height="6" rx="1" />,
+  sizeMedium: <rect x="5" y="7" width="14" height="10" rx="1.5" />,
+  sizeLarge: <rect x="2" y="5" width="20" height="14" rx="2" />,
   follow: (
     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
   ),
