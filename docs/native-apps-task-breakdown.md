@@ -1,7 +1,7 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device. **M4 and M5** are broken down together (§5, 30 November 2026), with a device check at the end of each; nothing of them is built, and their decisions marked P wait for the owner. M6 and M7 are to be broken down after them.
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device. **M4 and M5** are broken down together (§5, 30 November 2026), with a device check at the end of each; nothing of them is built, and their decisions marked P wait for the owner. **M6** is broken down (§7, 30 November 2026) in two parts, the first to start beside M4; nothing of it is built. M7 is to be broken down when M5 is close.
 **Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11); §5 from version 2.17.1.
 
 ## 1. How to read this
@@ -601,4 +601,130 @@ These are not unit tests. They are checked at M4.23 and M5.9, and again in the M
 - **Audio:** a phone call during a broadcast; a presented video's sound not picked up twice by the broadcast; what iOS and Android record being accepted by the server and played in the admin app.
 - **The background:** how long each system takes to suspend the app; the coordinating iPad locked with AirPlay on, and what followers and the TV then show.
 - **Start-up:** the blank time when a workspace opens (B1).
+
+## 7. M6 — Store release (M)
+
+Broken down on 30 November 2026, from the code at version 2.17.1. M6 does not wait for M4 and M5 as a whole: it is in two parts.
+
+- **Part one, beside M4** (`M6.1`–`M6.8`): signed builds reaching TestFlight and Google Play's internal track, and **Open in Worship Q**. It needs only M2's app. Testers then get M4's builds without a cable, and the first upload gives the certificate Android's App Links need.
+- **Part two, after M5's check** (`M6.9`–`M6.15`): what the stores ask about the finished app, the two reviews, the website, and switching router links on.
+
+**Done when (from the plan):** **Open in Worship Q** opens the right workspace from Firefox on an iPhone, an iPad and an Android phone, with the app closed and with another workspace open, and the page still offers the phone page or the store links without the app; **Worship Q** is in both stores. Router links are switched on only after both.
+
+### Where things stand
+
+1. **No build is signed for a store.** `gen/apple/ExportOptions.plist` says `debugging`, Android's release build has no signing set, and its version code falls back to 1. Every build so far went to a device by cable.
+2. **Nothing in CI builds the app.** The `mobile` job compiles the core for iOS and Android and stops there. `release.yml` builds the Mac and Windows installers when a release is made, and nothing else.
+3. **The version script knows the desktop's files only** (`scripts/version.mjs`). The mobile configurations inherit the version from `tauri.conf.json`; no build number exists.
+4. **The app reads two kinds of link** (`readScanned`): `https://app.worship-q.com/j#…` and a direct link to a church server's phone page. No `worship-q://` scheme is registered: iOS has no URL types, and Android's only link filter is the verified `https` one.
+5. **A link that starts the app on iOS comes through `launch_link.rs`,** which reads a universal link from the scene's user activities. A custom-scheme link arrives in the scene's URL contexts, which it does not read.
+6. **The router page has three views** (`routerView`): continue to the church's phone page, app only, or an incomplete link. Its store links are empty, so it says the app is not in the stores yet. Its script is inline, by its Content-Security-Policy.
+7. **`assetlinks.json` holds one development computer's debug key.** `apple-app-site-association` is final.
+8. **The desktop's router links are off** (`ROUTER_LINKS` in `inviteLink.ts`), except for a local workspace with no internet, which has no server to link to (M3.3).
+9. **The website offers Mac and Windows downloads only,** and its privacy page speaks of "your computer" and of updates from GitHub.
+10. **Google Play:** the organisation account is verified and the app is created with its package registered; nothing is uploaded. **Apple:** the membership and the bundle identifier exist, and the user-assigned device name entitlement is requested and not yet granted (M2.17).
+
+### Decisions for M6 (proposed)
+
+Those marked **P** are proposed here and wait for the owner. Those marked **O** are the owner's to answer: they are declarations to Apple or Google, or accounts only the owner holds.
+
+| # | Decision |
+| --- | --- |
+| C1 | **P.** The first signed builds are made and uploaded by hand from a Mac (M6.1), and the workflow is written from what that needed (M6.3). Signing has too many settings to find out one CI run at a time. |
+| C2 | **P.** The workflow is `mobile-release.yml`, started by hand only, with the platform and the branch or tag as inputs. It uploads to TestFlight and to Play's internal track and nowhere else: sending a build for review, and releasing it, are done in the consoles by a person. A desktop release never starts it (N33). |
+| C3 | **P.** The build number is the workflow's run number plus a fixed offset, so it only ever goes up. The offset exists because the first builds are uploaded by hand, and because renaming the workflow file would start its run numbers again at 1. |
+| C4 | **P.** Signing: on iOS an App Store Connect API key, which signs and uploads; on Android our own upload key, with Google keeping the app signing key (plan). The secrets live in a GitHub environment that only this workflow uses, and in the password manager. |
+| C5 | **P.** `worship-q://j#<fields>` is read exactly as `https://app.worship-q.com/j#<fields>`, with the same checks (N13, N22). Anything else under the scheme is not an invitation. The fragment is passed on unchanged. |
+| C6 | **P.** The page's **Open in Worship Q** is an ordinary link the visitor taps. There is no timer, no attempt to detect the app and no fallback that forwards: tapped without the app, the browser says it cannot open the link, and the page's other choices are still there (criterion 24). |
+| C7 | **P.** At release `assetlinks.json` holds Play's app signing certificate only. The development debug key goes: it lets any build signed with that one computer's key claim the links. The upload key is added only if testers install builds signed with it. |
+| C8 | **P.** The store pages are in English, Simplified and Traditional Chinese, as the app is. |
+| C9 | **P.** Router links are switched on in a desktop release of their own, after both stores show the app and M6.7 has passed, so the change can be told apart and undone by itself. |
+| C10 | **O.** Export compliance. The app uses encryption (TLS, with its own pinned certificates on the venue network). Apple asks at every upload unless the answer is written in the app; the owner decides the answer and whether it qualifies for the exemption. |
+| C11 | **O.** The privacy answers. The app has no account, analytics or crash reporting, and the public server logs an address only when it refuses a request. Whether that counts as data collected, in Apple's privacy label and Google's Data safety form, is the owner's declaration. |
+| C12 | **O.** Countries, price and age rating. Proposed: free, every country the stores offer, the lowest age rating the questionnaires give. Mainland China's App Store asks for a filing number before an app is listed there, to be confirmed; leaving it out at first is the simple course. |
+| C13 | **O.** Who the testers are, and the support address the stores show. |
+
+### Part one: builds and Open in Worship Q
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M6.1 | **The first signed builds, by hand (C1).** An iOS build exported for App Store Connect and an Android app bundle signed with the upload key, each uploaded once: to TestFlight and to Play's internal track. Every setting it took is written into the runbook (M6.8). Whatever the first uploads complain about is fixed here: the export options, a privacy manifest if Apple asks for one, the export compliance key once C10 is answered, Play's checks on the bundle. Play then shows its app signing certificate. | M | — |
+| M6.2 | **Version and build number (C3).** The mobile builds take the repository's version, and a build number from one function, in `scripts/version.mjs`, that the workflow calls. `version:check` also covers the mobile configurations. Unit tests. | S | — |
+| M6.3 | **The workflow (C2, C4).** `mobile-release.yml`: builds the interface, then the iOS app on a Mac runner and the Android bundle on Linux, signs both, and uploads them. Secrets from their environment. A test reads the file and fails if it can be started by anything but hand. | M | M6.1, M6.2 |
+| M6.4 | **Play's certificate in `assetlinks.json` (C7).** The fingerprint from Play's **App signing** page, not from the list of three keys already shown there. The router is deployed, and Android reports the link as verified for a build installed from Play. The debug key stays until release so cabled builds keep opening links, and M6.14 removes it. | S | M6.1 |
+| M6.5 | **The app opens `worship-q://` links (C5).** `readScanned` reads the scheme; the scheme is registered for iOS and Android in the mobile configurations, on Android in a filter of its own with no verification; `launch_link.rs` also keeps a custom-scheme link that started the app. The same paths as an `https` link from there on, B16's question included once M4 has it. Unit tests. | M | — |
+| M6.6 | **Open in Worship Q on the page (C5, C6).** `routerView` gives the app link for an invitation with a server and for one without; the page shows the button, with words saying it is for people who have the app, in three languages. Nothing for an incomplete link. Unit tests. | S | M6.5 |
+| M6.7 | **Open in Worship Q on devices**, recorded in the spike results: from Firefox, Chrome and Safari on an iPhone and an iPad, and Chrome and Firefox on Android; with the app closed, open on the list, and open in another workspace; with no app installed, where the page still offers the phone page or says the app is needed. The Android phone when it arrives; the emulator until then. | S | M6.5, M6.6 |
+| M6.8 | **The runbook.** `docs/mobile-release.md`: the secrets and where each comes from, how to renew them, how to run the workflow, and what is checked by hand at every upload: Play's automatic protection is off (plan), the build number went up, the build opens an invitation link. | S | M6.3 |
+
+### Part two: the stores
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M6.9 | **Privacy for phones and tablets (C11).** The website's privacy page says what the app does on a phone: the camera for scanning, the microphone for broadcasting, the local network, photos and files the operator picks, the keychain, and updates through the stores, not from GitHub. In three languages. Apple's privacy label and Google's Data safety form are filled from it, and the app's privacy manifest agrees with both. | M | M5.9 |
+| M6.10 | **The store pages (C8, C12).** The name's availability in both stores (N11); subtitle, description, keywords, category, support and privacy addresses; age and content ratings. Screenshots of the finished app for an iPhone, an iPad, an Android phone and a tablet, in three languages: from the repository's screenshot tool if it can draw the phone screens at the stores' sizes, else from the simulators. | M | M5.9 |
+| M6.11 | **Apple's review.** The review notes: how to try the app with nothing else (**New local workspace**, a song, **Present on this device**), a short film of remote control with a desktop, and why the app plays audio in the background, uses the local network, the camera and the microphone. Sent as soon as M5 is stable, as the first review takes longest. What the review asks for is fixed and sent again. | S | M6.9, M6.10 |
+| M6.12 | **Google's review.** The same notes as app access instructions, the content rating and target audience, then from the internal track to production. Automatic protection checked off for the release (plan). | S | M6.9, M6.10 |
+| M6.13 | **The website and the router's store links.** The download section gains the App Store and Google Play; the phone remote page says there is an app; the router page's `STORES` are filled, so it stops saying the app is not in the stores. Unit tests. Published when both stores show the app. | S | M6.11, M6.12 |
+| M6.14 | **Router links on (C9, C7).** `ROUTER_LINKS` on in a desktop release; the development key out of `assetlinks.json`. A server the router does not carry keeps its direct link (N31), and an older desktop's QR codes keep working. Closes G15. | S | M6.13, M6.7 |
+| M6.15 | **The "done when" on devices.** The app installed from each store on a device that never had it; a QR code from the released desktop opens it; on a phone without it the page offers the church's phone page and both stores. | S | all |
+
+### Unit tests for M6
+
+As in §6: each decision is in a module a test can call, and what only a device or a store can show is listed apart.
+
+**Reading the scheme (C5; M6.5).** `packages/protocol/src/invitation.test.ts`
+
+- For every shape of invitation (a church workspace, a local one online, a local one with no internet, each with and without venue network hints), the `worship-q://j#…` link reads to exactly what the `https` link reads to.
+- Values that need encoding survive the trip from the `https` link's fragment to the scheme's unchanged.
+- `worship-q://j`, `worship-q://j/` and `WORSHIP-Q://J` with a fragment are read; `worship-q://other#…`, `worship-q://#…`, and `worship-q://j` with no fragment or with an incomplete one are not.
+- A server the router would refuse is refused here too, and a field that is not an invitation's is ignored: nothing in a link can carry a grant.
+- The link is read from its text, not from `URL`'s host and path: web views disagree on how they split a scheme they do not know. The test feeds the reader both splits.
+
+**The link that starts the app (M6.5).** `apps/desktop/src/mobile/links.test.ts`, `launch_link.rs`
+
+- A custom-scheme link given by the plugin, by the core, or by both is opened once.
+- A custom-scheme link arriving while the app starts is kept and opened after the list has loaded, as an `https` one is.
+- In the core, choosing between a universal link and a URL context is a function with no UIKit in it: either alone is kept, the first one wins when both are there, and a later link never replaces the one that started the app.
+
+**The page (C5, C6; M6.6).** `packages/protocol/src/invitation.test.ts`, `apps/router/src/j/words.test.ts`
+
+- `routerView` gives the app link for an invitation with a server and for one without, and none for an incomplete link.
+- The app link is `worship-q://j` followed by the fragment as it came, whatever the fragment holds, so nothing in it can change the scheme or the target.
+- The view has nothing that says when to open the link: there is no delay or automatic step to test, because there is none (criterion 24).
+- Every language has the new sentences, and the English page has no Chinese.
+
+**The builds agree with the router (M6.2–M6.5, M6.13).** `apps/desktop/src/mobileConfig.test.ts`, a test for `scripts/version.mjs`
+
+- Both mobile configurations register the scheme `worship-q`. Android's filter for it is separate from the verified `https` one, which is unchanged.
+- Each fingerprint in `assetlinks.json` is 32 bytes in the form Android expects, and the package is the Android build's.
+- The build number goes up with the run number, is never below the offset, and fits both stores' limits; the version is the repository's on both platforms.
+- `mobile-release.yml` starts only by hand: no push, tag, release or schedule.
+- The Google Play link on the website and on the router page names the Android build's package, and the App Store link is an `apps.apple.com` address. With one store filled, the router page shows that one and does not say the app is missing.
+
+**Router links (C9; M6.14).** `apps/desktop/src/app/inviteLink.test.ts`
+
+- Switched on, a church server the router carries gets a router link, and one it does not (an IP address, `http`, a path) keeps its direct link.
+- A local workspace with no internet has the same router link on and off.
+- A router link and the direct link for the same workspace open the same list entry in the app (already in `invitation.test.ts`; kept).
+
+**What only a device or a store can show.** Checked at M6.7 and M6.15.
+
+- Each browser's own behaviour on the button: Safari's banner beside it, Firefox and Chrome on iOS, a tap with no app installed.
+- The link starting the app from closed on iOS, which no test can drive.
+- Android reporting the `https` link as verified after M6.4.
+- The signing itself, and whatever each store's upload and review turn up.
+
+### Order
+
+Part one can start now. M6.1 and M6.2 first, then M6.3 → M6.8, with M6.4 as soon as Play shows its certificate. M6.5 → M6.6 → M6.7 run beside them and need no signed build, only a cable.
+
+Part two starts when M5.9 has passed: M6.9 and M6.10 together, then M6.11 and M6.12 at once, since each review takes its own time. M6.13 when both are approved, M6.14 after it, M6.15 last. M7's walkthrough runs on the builds under review, before M6.13 makes anything public.
+
+### Risks
+
+- **Apple's first review.** An app that needs a computer to do most of what it does may be asked to show it works alone. That is what M4's local workspace is for, and why the first submission waits for M5.
+- **The background audio mode** must be justified by listening, which the user starts. The notes say so, and the app uses it for nothing else (spike).
+- **The owner's answers (C10–C13)** are needed before M6.1's first upload (C10) and before part two (the rest). None blocks M6.5 to M6.7.
+- **Play's automatic protection** can make an installed app ask for a connection. It is checked at every upload, by hand, because turning it off does not carry over (plan).
 

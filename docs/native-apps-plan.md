@@ -2,7 +2,7 @@
 
 **Drafted:** 22 November 2026
 **Updated:** 23 November 2026 (local workspaces, N22–N25; plan review: one release, pairing in place of promotion, phone broadcasting, offline invitations, N26–N34)
-**Status:** Plan agreed with the project owner. M0 to M3 are done for Apple devices and Windows, with Android's device checks waiting for a phone; M4 and M5 are broken down together and not yet built; M6 and M7 follow. See the [task breakdown](native-apps-task-breakdown.md). N1 was confirmed by M0 (N34).
+**Status:** Plan agreed with the project owner. M0 to M3 are done for Apple devices and Windows, with Android's device checks waiting for a phone; M4 and M5 are broken down together, and M6 after them; none of the three is built. M7 follows. See the [task breakdown](native-apps-task-breakdown.md). N1 was confirmed by M0 (N34).
 **Source:** the [native apps discovery](native-apps-discovery.md) of 22 November 2026 and the owner's answers recorded there and here. Where the two differ, this plan is the later decision. The [spec](worship-q-requirements-and-architecture.md) §2 (application distribution, QR entry points), §3 (local-only mode), §4 (devices and roles), §10 (connectivity), §12 (phone-to-TV), §16 (native mobile) and acceptance criteria 5, 9, 10, 11, 16, 23, 24, 32 and 33; the [phase 3 plan](phase-3-plan.md) §7 "Phase 4 — Phones"; the code at version 2.14.0 (protocol version 11).
 
 ## 1. Where the implementation stands
@@ -254,6 +254,8 @@ M4 and M5 are [broken down together](native-apps-task-breakdown.md#5-m4-and-m5--
 **Done when:** a phone added by scan requests full access, is approved in the admin app and gains the operator features without a new scan; a phone approved into a different workspace keeps both entries; a local workspace joins a church with **Keep both** only when allowed; a tablet paired the same way coordinates a service with a desktop in viewer mode and two phones on the venue Wi-Fi with no internet; when the tablet goes to the background, the desktop carries on; a broadcast from a paired phone, including a stretch offline, reaches the church server as a playable recording. Criteria 9 and 32 with a mobile coordinator; criterion 16 for a paired phone.
 
 ### M6 — Store release (M)
+
+[Broken down](native-apps-task-breakdown.md#7-m6--store-release-m) on 30 November 2026 in two parts: signed builds to TestFlight and Play's internal track with **Open in Worship Q**, which can start beside M4; then the store pages, the reviews and switching router links on, after M5.
 
 - The signing and upload workflow (N33).
 - **Open in Worship Q on the router page,** before router links are switched on (N15). The iPad's camera opened Firefox, its default browser, in M3's checks ([problem B](spikes/native-apps.md#m3-device-checks-m37)), and Safari's banner for opening the app may not show in other browsers.
