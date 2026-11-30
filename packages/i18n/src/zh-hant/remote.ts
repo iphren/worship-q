@@ -5,7 +5,7 @@ export const remote: Record<keyof typeof en, string> = {
   'app.title': 'Worship Q 手機遙控',
   'connect.connecting': '正在連線…',
   'connect.unreachable':
-    '投影電腦在這個網路上，但無法連線。它的防火牆可能封鎖了 Worship Q：請負責投影的同工在那台電腦上查看設定。',
+    '投影電腦在這個網路上，但無法連線。它的防火牆可能封鎖了 Worship Q：請負責投影的同工在那台電腦上查看 Worship Q 裡的警告。',
   'connect.pendingTitle': '等待批准',
   'connect.pending': '請聯絡負責投影的同工，把下方的代碼告訴對方，請對方核准連線。',
   'connect.offlineTitle': '等待投影電腦連線',

@@ -20,7 +20,6 @@ import {
 } from '../components/BackgroundPicker';
 import { deviceSettings } from '../app/deviceSettings';
 import { ChurchConnection } from '../components/ChurchConnection';
-import { FirewallWarning } from '../components/FirewallWarning';
 import { ConnectedDevices } from '../components/ConnectedDevices';
 import { ViewerModeDialog } from '../components/LiveRole';
 import { ConfirmDialog } from '../components/Dialog';
@@ -626,7 +625,6 @@ export function SettingsPage() {
         </Section>
 
         <Section title={t('church.title')} hint={t('church.hint')}>
-          <FirewallWarning />
           <ChurchConnection />
         </Section>
 

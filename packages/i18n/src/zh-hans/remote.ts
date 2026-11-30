@@ -6,7 +6,7 @@ export const remote: Record<keyof typeof en, string> = {
 
   'connect.connecting': '正在连接…',
   'connect.unreachable':
-    '投影电脑在这个网络上，但无法连接。它的防火墙可能阻止了 Worship Q：请负责投影的同工在那台电脑上查看设置。',
+    '投影电脑在这个网络上，但无法连接。它的防火墙可能阻止了 Worship Q：请负责投影的同工在那台电脑上查看 Worship Q 里的警告。',
   'connect.pendingTitle': '等待批准',
   'connect.pending': '请联系负责投影的同工，把下面的代码告诉对方，请对方批准连接。',
   'connect.offlineTitle': '等待投影电脑连接',

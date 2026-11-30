@@ -4,7 +4,7 @@ export const remote = {
 
   'connect.connecting': 'Connecting…',
   'connect.unreachable':
-    'The presenting computer is on this network but cannot be reached. Its firewall may be blocking Worship Q: ask the operator to check Settings on that computer.',
+    'The presenting computer is on this network but cannot be reached. Its firewall may be blocking Worship Q: ask the operator to look for a warning in Worship Q on that computer.',
   'connect.pendingTitle': 'Waiting for approval',
   'connect.pending': 'Ask the operator to approve this device. They will see this code:',
   'connect.offlineTitle': 'Waiting for presentation',

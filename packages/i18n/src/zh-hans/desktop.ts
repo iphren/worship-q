@@ -402,7 +402,7 @@ export const desktop: Record<DesktopKey, string> = {
 
   'live.lost': '主控电脑没有响应。',
   'live.lanUnreachable':
-    '“{name}”在这个网络上，但无法连接。它的防火墙可能阻止了 Worship Q：如果是 Windows 电脑，请在那台电脑上查看 Worship Q 的设置。',
+    '“{name}”在这个网络上，但无法连接。它的防火墙可能阻止了 Worship Q：如果是 Windows 电脑，请在那台电脑上查看 Worship Q 里的警告。',
   'live.carryOn': '在这里继续',
   'live.carryOnHint': '在这台电脑上从最后一张幻灯片继续。',
   'live.demoted': '另一台电脑已接管投影，这台电脑现在跟随它。',

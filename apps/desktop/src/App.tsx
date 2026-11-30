@@ -12,6 +12,7 @@ import {
   type AppServices,
   type Page,
 } from './app/context';
+import { FirewallWarning } from './components/FirewallWarning';
 import { Icon, type IconName } from './components/Icon';
 import { InstanceBanner } from './components/InstanceBanner';
 import { LiveBanners } from './components/LiveBanners';
@@ -108,6 +109,8 @@ function Shell({ booted }: { booted: Booted }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <InstanceBanner />
           <LiveBanners />
+          {/* A viewer takes no connections from phones or other computers. */}
+          {!booted.session.isViewer && <FirewallWarning banner />}
           <RemoteRequestsBanner />
           <RemoteEditsBanner />
           <UpdateBanner />

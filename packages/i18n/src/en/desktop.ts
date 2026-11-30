@@ -435,7 +435,7 @@ export const desktop = {
 
   'live.lost': 'The presenting computer is not responding.',
   'live.lanUnreachable':
-    '“{name}” is on this network but cannot be reached. Its firewall may be blocking Worship Q: on a Windows computer, check Settings in Worship Q there.',
+    '“{name}” is on this network but cannot be reached. Its firewall may be blocking Worship Q: on a Windows computer, look for a warning in Worship Q there.',
   'live.carryOn': 'Carry on here',
   'live.carryOnHint': 'Continues from the last slide, on this computer.',
   'live.demoted': 'Another computer carried on, this one now follows.',
