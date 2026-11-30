@@ -92,6 +92,13 @@ pub fn run() {
                 output::ignore_covering(window.as_ref());
                 // Its heartbeats keep their time while it is minimized.
                 output::steady_timers(window.as_ref());
+                // M0 spike: with Tauri's `unstable` feature the main webview is a child of its
+                // window, and wry gives the keyboard only to one that fills it. This moves it
+                // within the window, and does not bring the app to the front.
+                #[cfg(target_os = "macos")]
+                if std::env::var("PASTE_SPIKE_FOCUS").as_deref() != Ok("0") {
+                    let _ = window.as_ref().set_focus();
+                }
             }
             let root = app.path().app_data_dir()?;
             app.manage(instances::Instances::start(app.handle().clone(), &root));
