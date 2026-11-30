@@ -57,6 +57,43 @@ On 28 November 2026, with the `m2-mobile-build` branch (version 2.16.0) on an iP
 
 The Android phone's checks wait for the device.
 
+## M3 device checks (M3.7)
+
+Reported on 30 November 2026, with the `m3-local-venue` branch at `c9c8095` (version 2.16.0) on the iPhone, the iPad mini, the Mac and the Windows 11 PC. "No internet" means the router's WAN cable unplugged.
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| 1. A workspace that has never used the public server, no internet (Mac, iPhone) | Pass | |
+| 2. Reconnecting after restarts, and scanning again, no internet | Pass | |
+| 3. A workspace that has used the public server, no internet (Mac, iPad) | Pass, with **two problems** | Slide images reached the iPad, also after restarting, and listening with the iPad locked worked. Problems B and C below |
+| 4. A church workspace | Mac as Lead: the offline scan worked as expected. Windows PC as Lead: **fail** | Problem D below. The check was started with the PC leading, not the Mac; the Mac then took over with no internet, and the iPhone's scan worked. Not reported: control after the internet came back, with no new approval |
+| 5. The Windows firewall | **Fail** | Problem E below. The PC never showed the warning, so its button and the administrator prompt are still to be tried |
+| 6. The public server forgets the workspace | Not run | Needs a test server |
+
+Problems, as reported. Causes are added once found.
+
+- **A. A link scanned with the phone's camera does not open its workspace.** No internet, with another workspace open in the app: the camera's scan opened the app, but it stayed on the previous workspace and did not ask to join.
+  - **Cause:** reproduced in the iOS 27.2 simulator when iOS has closed the app, so the link has to start it; links to a running app opened. With the scene lifecycle, such a link comes only in the first scene's connection options, which tao reads from 0.38 on, and Tauri 2 uses 0.37. That iOS had closed the app in the report is likely, not known.
+  - **Fixed, to check on the iPhone:** `launch_link.rs` reads it, until Tauri uses tao 0.38. The page also listens for links before it loads its list, so one that arrives meanwhile is kept. In the simulator, after reinstalling, the link that started the app opened in 4 of 4 runs, and in 0 of 2 without the fix. A link to the running app was missed once with each build, in runs just after reinstalling; not explained.
+- **B. The iPad's camera offers Firefox, not Worship Q.** Firefox is the iPad's default browser, which may be why; other apps' links may have had the same problem on this iPad. Not investigated: the same build's links open the app on the iPhone.
+- **C. Listening stops working after the Mac app restarts, with no internet.** The iPad could not listen again, and the Mac showed one person listening on and off. Sound came back when the WAN cable was plugged in.
+  - **Likely cause:** before it makes an offer, the Mac asks the public server for the connection servers, with no time limit, and the listener waits only 5 seconds for the offer before it starts again. With no internet the request can hang. Before the restart the Mac could still have had an answer, kept for 5 minutes; a workspace that never used the public server asks nothing, which fits check 1. A test reproduces the wait; the hang itself was not seen on the Mac.
+  - **Fixed, to check on the iPad:** the Mac waits at most 1.5 seconds, then offers without them, which is enough on the venue network. A late answer is kept for the next connection.
+- **D. A following Mac loses the Windows PC that leads, with no internet.** Once the WAN cable was unplugged, the Mac lost the PC, offered to take over and said to check the PC's firewall. The PC showed no problem and carried on as Lead. Its network was Private at the time.
+  - **Not confirmed.** The message means the Mac found the PC but none of its addresses answered, so a firewall that did not allow Private networks, unnoticed for E's reason, would explain it. The PC's rules at the time are not known.
+- **E. The PC sees no firewall problem, but the iPhone cannot reach it.**
+  - Windows' own firewall prompt can be expanded to tick both Private and Public networks, which was not noticed in the earlier tests. Which were ticked this time was not reported.
+  - With the PC on Public and the internet connected, the iPhone used the relay.
+  - Changing the PC to Private broke the iPhone's connection. After the remote control was restarted, it connected directly, and controlling and listening worked.
+  - After both apps were closed and started again, the iPhone the iPhone said the computer is on this network but cannot be reached.
+  - **A bug that hides the warning:** the check took a rule with no program as one for every program, but rules for a Store app or a service often name no program. One that allows such an app made the check say Worship Q was allowed. A test reproduces it; that the PC has such a rule is likely, not confirmed. **Fixed, to check on the PC:** those rules are left out. The Windows code is type-checked only.
+  - **Not explained:** why the iPhone connected directly on Private before the restart and not after. A rule for Public only would explain the failure after it.
+  - **Another possible cause, not reproduced:** starting the listener again (`relisten`) does not wait for the old one to close, and on Windows the port may then still be taken. The error is kept but shown nowhere and not tried again, while mDNS still advertises the computer.
+- **F. Local workspaces have no names in the app's list,** so several cannot be told apart without scanning their QR codes again. Not started.
+- **G. Upload text names a church server on a public-server workspace:** it says the file is processing on the church server, which could worry the operator. Similar text needs checking too.
+  - **Fixed:** text shared by every workspace no longer names the church: upload progress, listening and sharing live audio, and the phone's connection and Bible messages. Failed uploads, Bible lookups and the connected-devices list have their own text for the public server. Text only a church workspace shows is unchanged.
+  - **Found and fixed on the way:** with no internet, the presenting computer's connected-devices list was replaced by "Connecting to the church server…", and a phone on the venue network was listed as connected through the server. A phone connected through a following computer is still listed that way.
+
 ## Findings for the real build
 
 - **Gating.** Only window handling failed on mobile: `tauri-plugin-window-state` and `output.rs`. The spike gates them with `cfg(desktop)`, moves the updater and window-state crates to desktop-only dependencies, splits the capabilities by platform, and stubs the output commands.
