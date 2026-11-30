@@ -4,6 +4,7 @@
  */
 export { PhoneListen } from './audio';
 export {
+  FOUND_UNREACHABLE,
   RemoteConnection,
   type PhoneLink,
   type PhoneSocket,

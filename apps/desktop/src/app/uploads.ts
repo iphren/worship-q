@@ -130,12 +130,16 @@ export function refusalMessage(refusal: string): string {
 /** An upload stopped on purpose; the entry is removed. */
 class Cancelled extends Error {}
 
-/** The reason an upload failed, from the native core's codes, for the operator. */
+/**
+ * The reason an upload failed, from the native core's codes, for the operator; `isPublic`
+ * when it was sent to the public server, which has no administrator to ask.
+ */
 export function uploadMessage(
   error: unknown,
   kind: MediaKind,
   path: string,
   bytes: number | null = null,
+  isPublic = false,
 ): string {
   const code = error instanceof Error ? error.message : String(error);
   if (code.startsWith('too-large:')) {
@@ -154,13 +158,13 @@ export function uploadMessage(
   }
   switch (code) {
     case 'proxy-too-large':
-      return t('media.proxyTooBig');
+      return t(isPublic ? 'media.publicTooBig' : 'media.proxyTooBig');
     case 'connection-closed':
-      return t('media.connectionClosed');
+      return t(isPublic ? 'media.publicClosed' : 'media.connectionClosed');
     case 'unauthorized':
-      return t('media.signIn');
+      return t(isPublic ? 'media.publicUnavailable' : 'media.signIn');
     case 'decks-unavailable':
-      return t('media.decksUnavailable');
+      return t(isPublic ? 'media.publicUnavailable' : 'media.decksUnavailable');
     case 'empty':
       return t('media.empty');
     case 'unsupported-format':
@@ -328,7 +332,11 @@ export class MediaUploads {
       if (!credentials) {
         throw new Error(this.deps.localVideos() ? 'public-unreachable' : 'not-connected');
       }
-      const offerProblemText = offerProblem(upload.kind, this.deps.offer());
+      const offerProblemText = offerProblem(
+        upload.kind,
+        this.deps.offer(),
+        this.deps.localVideos(),
+      );
       if (offerProblemText) throw new Refusal(offerProblemText);
       if (upload.target.kind === 'newVersion') await this.checkReplacement(upload);
 
@@ -384,7 +392,13 @@ export class MediaUploads {
         this.remove(id);
       } else if (isCode(error, 'unauthorized')) {
         // A revoked device: every upload waiting would fail the same way.
-        const message = uploadMessage(error, upload.kind, upload.path);
+        const message = uploadMessage(
+          error,
+          upload.kind,
+          upload.path,
+          null,
+          this.deps.localVideos(),
+        );
         for (const other of this.uploads) {
           if (other.id === id || other.stage.kind === 'waiting') {
             this.set(other.id, { kind: 'failed', message });
@@ -394,7 +408,7 @@ export class MediaUploads {
         const message =
           error instanceof Refusal
             ? error.message
-            : uploadMessage(error, upload.kind, upload.path, bytes);
+            : uploadMessage(error, upload.kind, upload.path, bytes, this.deps.localVideos());
         this.set(id, { kind: 'failed', message });
       }
     } finally {

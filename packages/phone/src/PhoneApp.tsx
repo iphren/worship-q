@@ -41,6 +41,7 @@ import { formatDate, t, type MessageKey } from '@worship-q/i18n/remote';
 export function PhoneApp() {
   const { connection } = usePhone();
   const state = useSyncExternalStore(connection.subscribe, () => connection.state);
+  const unreachable = useSyncExternalStore(connection.subscribe, () => connection.foundUnreachable);
   useEffect(() => {
     connection.start();
     return () => connection.stop();
@@ -50,7 +51,11 @@ export function PhoneApp() {
     case 'name':
       return <NameForm />;
     case 'connecting':
-      return <Message title={t('connect.connecting')} />;
+      return (
+        <Message title={t('connect.connecting')}>
+          {unreachable && <p>{t('connect.unreachable')}</p>}
+        </Message>
+      );
     case 'pending':
       return (
         <Message title={t('connect.pendingTitle')}>
@@ -91,7 +96,20 @@ export function PhoneApp() {
         </Message>
       );
     case 'live':
-      return <Live view={state.view} />;
+      return (
+        <>
+          <Live view={state.view} />
+          {/* Over the controls, which wait for the connection; it takes no taps. */}
+          {unreachable && (
+            <p
+              role="status"
+              className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-lg bg-slate-700 p-3 text-center text-sm text-slate-100 shadow-lg ring-1 ring-slate-500"
+            >
+              {t('connect.unreachable')}
+            </p>
+          )}
+        </>
+      );
   }
 }
 

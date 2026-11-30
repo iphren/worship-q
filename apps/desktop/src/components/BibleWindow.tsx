@@ -31,6 +31,7 @@ import { useApp, useCloud, useSession } from '../app/context';
 import { t } from '@worship-q/i18n/desktop';
 import { PrivacyLink } from './PrivacyLink';
 import { Dialog } from './Dialog';
+import { bibleNotOfferedKey, bibleOfflineKey } from './serverText';
 import { Icon } from './Icon';
 import { warningText } from './PassageWarnings';
 
@@ -204,7 +205,7 @@ export function BibleWindow(props: {
             kind: 'failed',
             message:
               code === 'offline'
-                ? t('bible.offline')
+                ? t(bibleOfflineKey(cloud.usesPublicServer))
                 : code === 'too-large'
                   ? t('bible.tooLarge')
                   : t('bible.failed', { message: (error as Error).message }),
@@ -270,7 +271,7 @@ export function BibleWindow(props: {
   const unavailable = !connected
     ? t('bible.needsChurch')
     : offered && offered.length === 0
-      ? t('bible.notOfferedAny')
+      ? t(bibleNotOfferedKey(cloud.usesPublicServer))
       : null;
 
   const go = (next: BibleWindowState) => {

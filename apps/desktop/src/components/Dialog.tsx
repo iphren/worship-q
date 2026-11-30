@@ -55,7 +55,7 @@ export function Dialog(props: {
           </div>
         )}
         {props.actions !== null && (
-          <div className="flex justify-end gap-2 border-t border-slate-700 px-5 py-3">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-700 px-5 py-3">
             {props.actions ?? (
               <button className="btn" onClick={onClose}>
                 {t('common.close')}

@@ -304,6 +304,7 @@ export class RemoteHost {
   private version_ = 0;
   private coordination: RemoteCoordination | null = null;
   private obs: RemoteObs | null = null;
+  private venueName: () => string = () => '';
   private audio: RemoteAudio | null = null;
   /** Phones that left, by grant, until they come back or their audio is closed. */
   private readonly audioGrace = new Map<string, ReturnType<typeof setTimeout>>();
@@ -455,6 +456,14 @@ export class RemoteHost {
     this.obs = obs;
     this.obsWatchers.clear();
     this.scheduleView();
+  }
+
+  /**
+   * Names a workspace with no name of its own, for phones on the venue network only: it is
+   * the computer's, which may hold a person's name and never goes through a server.
+   */
+  setVenueName(name: () => string): void {
+    this.venueName = name;
   }
 
   /** Gives phones live audio, or takes it away. */
@@ -922,11 +931,16 @@ export class RemoteHost {
     };
   }
 
-  /** The view as one phone is sent it: thumbnails from here for a phone that needs them. */
+  /**
+   * The view as one phone is sent it: thumbnails from here for a phone that needs them, and
+   * the venue's name for a workspace with none, only on the venue network.
+   */
   private viewFor(view: RemoteView, connection: string): RemoteView {
     const fromHere =
       this.thumbnails && (this.thumbnails.everyone || this.link?.local?.(connection) === true);
-    return fromHere ? { ...view, thumbnailVia: 'host' } : view;
+    const workspaceName =
+      view.workspaceName || (this.link?.local?.(connection) === true ? this.venueName() : '');
+    return { ...view, workspaceName, ...(fromHere ? { thumbnailVia: 'host' as const } : {}) };
   }
 
   private scheduleView(): void {

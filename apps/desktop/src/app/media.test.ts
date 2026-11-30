@@ -138,6 +138,14 @@ describe('what the server offers (U19)', () => {
     expect(mediaOffer(null)).toBeNull();
     expect(offerProblem('slides', null)).toContain('Connect to your church’s server');
   });
+
+  it('never speaks of a church server when the public server cannot take a file', () => {
+    const offer = { decks: false, images: false, videos: true, current: true, limits };
+    for (const kind of ['slides', 'pdf', 'image'] as const) {
+      expect(offerProblem(kind, offer, true)).not.toMatch(/church/);
+    }
+    expect(offerProblem('video', offer, true)).toBeNull();
+  });
 });
 
 describe('titles and kinds of songs', () => {

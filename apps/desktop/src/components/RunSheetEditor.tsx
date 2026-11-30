@@ -240,7 +240,7 @@ export function RunSheetEditor(props: {
   const bibleUnavailable =
     !connected && cloud.usesPublicServer
       ? status.server && !status.server.bible
-        ? t('bible.notOfferedAny')
+        ? t('bible.publicNotOffered')
         : null
       : !connected
         ? t('bible.needsChurch')

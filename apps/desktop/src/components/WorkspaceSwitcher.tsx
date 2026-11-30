@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp, useCloud, useSession } from '../app/context';
+import { workspaceName } from '../app/localWorkspace';
 import { t } from '@worship-q/i18n/desktop';
 import { native, type WorkspaceEntry } from '../platform/native';
 import { ChurchConnection, useChurchProblem, usePublicProblem } from './ChurchConnection';
@@ -42,8 +43,7 @@ export function useWorkspaceName(): string {
   const session = useSession();
   const { state } = useCloud();
   const fallback = useComputerName() || t('app.thisComputer');
-  const churchName = state?.joinedAt ? state.workspaceName : null;
-  return churchName || session.workspace.name || fallback;
+  return workspaceName(state, session.workspace.name) || fallback;
 }
 
 /** Settings section: the workspaces on this computer, to switch between, add or remove. */

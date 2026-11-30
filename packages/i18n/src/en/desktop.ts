@@ -434,6 +434,8 @@ export const desktop = {
     'This computer’s church credential is no longer in the system keychain. Disconnect, then connect again with an enrollment code.',
 
   'live.lost': 'The presenting computer is not responding.',
+  'live.lanUnreachable':
+    '“{name}” is on this network but cannot be reached. Its firewall may be blocking Worship Q: on a Windows computer, look for a warning in Worship Q there.',
   'live.carryOn': 'Carry on here',
   'live.carryOnHint': 'Continues from the last slide, on this computer.',
   'live.demoted': 'Another computer carried on, this one now follows.',
@@ -524,6 +526,8 @@ export const desktop = {
   'remote.offline': 'Connecting to the server… Phones can join once it is reachable.',
   'remote.scan':
     'Scan with a phone’s camera, or send the link. Each phone must be approved here. The code changes every few minutes.',
+  'remote.appOnly':
+    'This computer cannot reach the server, so only the Worship Q app can use this code: scan it with a phone that has the app, on this network. Each phone must be approved here. The code changes every few minutes.',
   'remote.copyLink': 'Copy link',
   'remote.copied': 'Copied',
   'remote.requests': 'Waiting for approval',
@@ -666,7 +670,7 @@ export const desktop = {
   'media.imageTooLarge': 'This image is too large: it has more than 100 megapixels.',
   'media.imageUnreadable': 'This file is not an image Worship Q can read.',
   'media.waiting': 'Waiting…',
-  'media.processing': 'Processing on the church server…',
+  'media.processing': 'Processing…',
   'media.converting': 'Preparing the photo…',
   'media.tryAgain': 'Try again',
   'media.dismiss': 'Dismiss',
@@ -736,7 +740,7 @@ export const desktop = {
     '{name} took the live audio broadcast over, so it was turned off here. Turn it on again to take it back.',
   'audio.elsewhere': '{name} is broadcasting live audio.',
   'audio.sharingBlocked':
-    'The church server must be updated before other devices can hear this broadcast. Capture and the level meter work meanwhile.',
+    'The server must be updated before other devices can hear this broadcast. Capture and the level meter work meanwhile.',
   'audio.recordedNote':
     'The broadcast is recorded on the church’s server, while the church records live audio.',
   'audio.recording.off': 'Not recorded: the church has turned recording off.',
@@ -757,9 +761,9 @@ export const desktop = {
   'listen.status.reconnecting': 'Reconnecting…',
   'listen.status.full': 'The broadcast is full: ten are listening already',
   'listen.status.unreachableRelay':
-    'Could not connect. The church’s relay was tried; this network may block it.',
+    'Could not connect. The relay was tried; this network may block it.',
   'listen.status.unreachableNone':
-    'Could not connect from this network, and the church’s server offers no relay.',
+    'Could not connect from this network, and the server offers no relay.',
   'listen.delay': '{ms} ms',
   'listen.delayUnknown': '–',
   'listen.path.direct': 'Direct',
@@ -884,6 +888,16 @@ export const desktop = {
   'media.publicLimit':
     'This computer has added as many slide decks and images today as the public server allows. Try again in {hours} h, or use your church’s own server.',
   'media.publicBusy': 'The public server is busy making other slides. Try again in a minute.',
+  'media.publicTooBig':
+    'This file is too large for the Worship Q public server. Export a smaller version and try again.',
+  'media.publicClosed':
+    'The connection closed while sending. Check this computer’s internet and try again.',
+  'media.publicUnavailable':
+    'The Worship Q public server cannot take this file just now. Try again later.',
+  'bible.publicOffline':
+    'New passages need the Worship Q public server, which cannot be reached. Check this computer’s internet. Passages already in run sheets still present.',
+  'bible.publicNotOffered': 'The Worship Q public server does not offer a Bible just now.',
+  'devices.viaPublic': 'Through the Worship Q public server',
   'video.goneHere':
     'This video is no longer on this computer. Use new version to add the file again.',
   'cleanup.banner': 'Old videos only on this computer use {size}. Remove them to free the space.',
@@ -919,6 +933,17 @@ export const desktop = {
   'mobile.notInvitation': 'This QR code is not a Worship Q invitation.',
   'mobile.noCamera': 'Worship Q needs the camera to scan QR codes. Allow it in Settings.',
   'mobile.openSettings': 'Open Settings',
+
+  // The Windows firewall and the venue network (native apps M3.4).
+  'firewall.blocked':
+    'Windows Firewall blocks Worship Q on this network, so phones and other computers here cannot reach this computer.',
+  'firewall.notAllowed':
+    'Windows Firewall does not allow Worship Q on this network yet, so phones and other computers here cannot reach this computer.',
+  'firewall.allow': 'Allow on every network',
+  'firewall.allowing': 'Waiting for the administrator prompt…',
+  'firewall.refused': 'Not allowed: the administrator prompt was declined.',
+  'firewall.failed':
+    'Could not change the firewall. Try again, or ask whoever looks after this computer.',
 } as const;
 
 export type DesktopKey = keyof typeof desktop;

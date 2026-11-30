@@ -17,10 +17,14 @@ mod db;
 mod dev_restart;
 mod device_name;
 mod files;
+// Its decision runs on Windows only; it is tested everywhere.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod firewall;
 mod fonts;
 mod instances;
 mod keychain;
 mod lan;
+mod launch_link;
 mod media;
 #[cfg(desktop)]
 mod obs;
@@ -234,6 +238,8 @@ pub fn run() {
             keychain::keychain_set,
             keychain::keychain_get,
             keychain::keychain_delete,
+            firewall::firewall_status,
+            firewall::firewall_allow,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,
@@ -255,6 +261,7 @@ pub fn run() {
             #[cfg(desktop)]
             obs::obs_read_config,
             device_name::device_name,
+            launch_link::launch_link,
             remote_list::remote_list_read,
             remote_list::remote_list_write,
             workspaces::list_workspaces,
@@ -264,8 +271,14 @@ pub fn run() {
             web::fetch_page_start,
             web::youtube_length,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Worship Q");
+        .build(tauri::generate_context!())
+        .inspect(|_| {
+            // After tao has made its scene delegate, before iOS connects the first scene.
+            #[cfg(target_os = "ios")]
+            launch_link::watch();
+        })
+        .expect("error while running Worship Q")
+        .run(|_, _| {});
 }
 
 const WEBSITE: &str = "https://worship-q.com";

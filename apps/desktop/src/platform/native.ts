@@ -2,6 +2,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { wellFormed, type MonitorIdentity, type OutputKind } from '@worship-q/protocol';
+import type { FirewallStatus } from '../app/firewall';
 import type { SqlDriver, SqlValue, Statement } from '@worship-q/store';
 
 // Commands reach Rust as JSON, which rejects text holding half of a surrogate pair.
@@ -58,6 +59,8 @@ export const native = {
    * on iOS without Apple's entitlement, and on desktops.
    */
   deviceName: () => invoke<string | null>('device_name'),
+  /** The invitation link that started the iPhone or iPad app, which tao does not pass on. */
+  launchLink: () => invoke<string | null>('launch_link'),
   uploadBackground: (server: string, token: string, fileName: string) =>
     invoke<void>('upload_background', { server, token, fileName }),
   downloadBackground: (server: string, token: string, fileName: string) =>
@@ -200,6 +203,10 @@ export const native = {
   keychainDelete: (account: string) => invoke<void>('keychain_delete', { account }),
 
   // ── The venue network (plan M5) ────────────────────────────────────────
+  /** Whether the Windows firewall lets phones reach this computer (native apps M3.4). */
+  firewallStatus: () => invoke<FirewallStatus>('firewall_status'),
+  /** Allows this app on every network type, after an administrator prompt; false on no. */
+  firewallAllow: () => invoke<boolean>('firewall_allow'),
   /** This computer's certificate fingerprint, addresses and port; makes the certificate once. */
   lanStatus: () => invoke<LanStatus>('lan_status'),
   /** Starts accepting connections from the workspace's devices on the LAN port. */

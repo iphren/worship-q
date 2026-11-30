@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOUND_UNREACHABLE } from '@worship-q/phone';
 import { appSocket, type Candidate, type Ways } from './appSocket';
 
 class FakeCandidate implements Candidate {
@@ -137,6 +138,15 @@ describe('the app’s connection (native apps M2.7)', () => {
     await flush();
     expect([...pending.keys()].some((key) => key.includes('10.0.0.66'))).toBe(false);
     expect(events).toEqual(['close unreachable']);
+  });
+
+  it('says when a trusted device is on the network but does not answer (M3.5)', async () => {
+    const { pending, events, browses } = open();
+    pending.get('10.0.0.2:47311:AB:CD')!.fail();
+    pending.get(RELAY)!.fail();
+    browses[0]!.resolve([{ fingerprint: 'ab:cd', addresses: ['10.0.0.2'], port: 47311 }]);
+    await flush();
+    expect(events).toEqual([`close ${FOUND_UNREACHABLE}`]);
   });
 
   it('gives up for now when nothing answers, so the connection tries again later', async () => {

@@ -1,14 +1,16 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { useApp, useCloud, useRemoteHost, useSession } from '../app/context';
+import type { RemoteInvite } from '../app/inviteLink';
 import { t } from '@worship-q/i18n/desktop';
+import { FirewallWarning } from './FirewallWarning';
 import { PrivacyLink } from './PrivacyLink';
 import { Dialog } from './Dialog';
 
 /** How often the QR code is redrawn, picking up a fresh invitation when one is made. */
 const REFRESH_MS = 30_000;
 
-function useInviteLink(): string | null {
+function useInviteLink(): RemoteInvite | null {
   const { cloud } = useApp();
   const status = useCloud();
   const [link, setLink] = useState(() => cloud.remoteLink());
@@ -17,7 +19,8 @@ function useInviteLink(): string | null {
     setLink(cloud.remoteLink());
     const timer = window.setInterval(() => setLink(cloud.remoteLink()), REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [cloud, status.state, status.relay]);
+    // Also when this computer starts or stops coordinating, which decides the hints.
+  }, [cloud, status.state, status.relay, status.live?.role]);
   return link;
 }
 
@@ -125,16 +128,16 @@ export function RemoteControlDialog(props: { onClose(): void }) {
   const session = useSession();
   const status = useCloud();
   const host = useRemoteHost();
-  const link = useInviteLink();
+  const invite = useInviteLink();
+  const link = invite?.link ?? null;
   const publicServer = usePublicServer();
   const [copied, setCopied] = useState(false);
-  const { relay } = status;
   const isPublic = cloud.service?.kind === 'public';
 
   let body: React.ReactNode;
   if (session.isViewer) {
     body = <p>{t('remote.viewer')}</p>;
-  } else if (cloud.usesPublicServer && publicServer.failed) {
+  } else if (cloud.usesPublicServer && publicServer.failed && !link) {
     body = (
       <div className="space-y-3">
         <p>{t('remote.publicUnreachable')}</p>
@@ -143,9 +146,9 @@ export function RemoteControlDialog(props: { onClose(): void }) {
         </button>
       </div>
     );
-  } else if (cloud.usesPublicServer && !isPublic) {
+  } else if (cloud.usesPublicServer && !isPublic && !link) {
     body = <p>{t('remote.joiningPublic')}</p>;
-  } else if (!cloud.connected && !isPublic) {
+  } else if (!cloud.connected && !isPublic && !link) {
     body = (
       <div className="space-y-3">
         <p>{t('remote.notConnected')}</p>
@@ -160,14 +163,17 @@ export function RemoteControlDialog(props: { onClose(): void }) {
         </button>
       </div>
     );
-  } else if (relay.kind !== 'connected' || !link) {
+  } else if (!link) {
     body = <p>{t('remote.offline')}</p>;
   } else {
     body = (
       <div className="space-y-4">
+        <FirewallWarning />
         <QrCode value={link} />
-        <p className="text-center text-xs text-slate-400">{t('remote.scan')}</p>
-        {isPublic && (
+        <p className="text-center text-xs text-slate-400">
+          {invite?.appOnly ? t('remote.appOnly') : t('remote.scan')}
+        </p>
+        {isPublic && !invite?.appOnly && (
           <p className="text-center text-xs text-slate-400">
             {t('remote.publicNote', { phones: status.server?.limits?.phones ?? 2 })} <PrivacyLink />
           </p>

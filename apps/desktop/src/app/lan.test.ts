@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION, type RelayToDesktop } from '@worship-q/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { native } from '../platform/native';
-import { chooseCoordinator, LanHost, LanTransport, type KnownPeer } from './lan';
+import { chooseCoordinator, firstToOpen, LanHost, LanTransport, type KnownPeer } from './lan';
 
 /** The native core's LAN side, with what it found and the connections it makes scripted. */
 interface FakeNative {
@@ -9,7 +9,7 @@ interface FakeNative {
   found: unknown[];
   sent: { id: string; data: string }[];
   /** How the next connection completes; null connects straight away. */
-  connect: (() => Promise<string>) | null;
+  connect: ((address: string) => Promise<string>) | null;
   handlers: () => {
     open(event: unknown): void;
     message(event: { id: string; data: string }): void;
@@ -23,16 +23,24 @@ vi.mock('../platform/native', () => {
     calls: [] as string[],
     found: [] as unknown[],
     sent: [] as { id: string; data: string }[],
-    connect: null as (() => Promise<string>) | null,
+    connect: null as ((address: string) => Promise<string>) | null,
     handlers: () => handlers,
     onLan: async (given: unknown) => {
       handlers = given;
       return () => undefined;
     },
     lanBrowse: async () => fake.found,
-    lanConnect: () => {
+    lanConnect: (address: string, _port: number, _fp: string, token: unknown, hello: unknown) => {
+      // Nothing is said on a connection before it is chosen (M3.5).
+      if (token !== null || hello !== null) fake.calls.push('said too early');
+      // One call for each computer tried, whichever of its addresses; `connect` sees each.
+      if (fake.connect) {
+        if (!fake.calls.includes('connect')) fake.calls.push('connect');
+        return fake.connect(address);
+      }
+      if (address !== '192.168.1.20') return Promise.reject(new Error('unreachable'));
       fake.calls.push('connect');
-      return fake.connect ? fake.connect() : Promise.resolve('c1');
+      return Promise.resolve('c1');
     },
     lanDisconnect: async (id: string) => {
       fake.calls.push(`disconnect ${id}`);
@@ -73,7 +81,11 @@ const found = (deviceId: string, fingerprint: string, addresses = ['192.168.1.20
 describe('choosing the coordinator on the LAN (D14, D19, D20)', () => {
   it('takes the device the relay names, when its fingerprint is the one the server gave', () => {
     const chosen = chooseCoordinator([found('B', 'CC:DD'), found('A', 'AA:BB')], known, 'A');
-    expect(chosen).toMatchObject({ deviceId: 'A', address: '192.168.1.20' });
+    // Every address it advertises, then those the server knew.
+    expect(chosen).toMatchObject({
+      deviceId: 'A',
+      addresses: ['192.168.1.20', '192.168.1.10'],
+    });
   });
 
   it('refuses a device announcing a fingerprint nobody vouched for', () => {
@@ -86,7 +98,9 @@ describe('choosing the coordinator on the LAN (D14, D19, D20)', () => {
   });
 
   it('falls back to the address the server knew when mDNS gives none', () => {
-    expect(chooseCoordinator([found('A', 'aa:bb', [])], known, 'A')?.address).toBe('192.168.1.10');
+    expect(chooseCoordinator([found('A', 'aa:bb', [])], known, 'A')?.addresses).toEqual([
+      '192.168.1.10',
+    ]);
   });
 });
 
@@ -105,6 +119,7 @@ describe('following the coordinator on the LAN (D14, D21)', () => {
 
   function transport(coordinatorId: () => string | null, enabled: () => boolean = () => true) {
     const log: string[] = [];
+    const unreachable: (string | null)[] = [];
     const lan = new LanTransport({
       workspaceId: () => 'ws',
       token: () => 'token',
@@ -124,13 +139,14 @@ describe('following the coordinator on the LAN (D14, D21)', () => {
       knownPeers: () => known,
       coordinatorId,
       enabled,
+      unreachable: (name) => unreachable.push(name),
       events: {
         open: (kind) => log.push(`open ${kind}`),
         close: (kind) => log.push(`close ${kind}`),
         message: (kind, message) => log.push(`${kind} ${message.type}`),
       },
     });
-    return { lan, log };
+    return { lan, log, unreachable };
   }
 
   it('drops its connection when the server names another coordinator, or this device', async () => {
@@ -177,12 +193,61 @@ describe('following the coordinator on the LAN (D14, D21)', () => {
     second.lan.close();
   });
 
+  it('says hello only on the connection it keeps', async () => {
+    fake.calls.length = 0;
+    fake.sent.length = 0;
+    fake.found = [found('A', 'aa:bb', ['10.0.0.1', '192.168.1.20'])];
+    fake.connect = (address) => Promise.resolve(`to ${address}`);
+    const { lan, unreachable } = transport(() => 'A');
+    lan.start();
+    await flush();
+    expect(fake.calls).toEqual([
+      'connect',
+      'disconnect to 192.168.1.20',
+      'disconnect to 192.168.1.10',
+    ]);
+    expect(fake.sent.map(({ id }) => id)).toEqual(['to 10.0.0.1']);
+    expect(JSON.parse(fake.sent[0]!.data)).toMatchObject({ type: 'hello', token: 'token' });
+    expect(unreachable).toEqual([]);
+    lan.close();
+    fake.connect = null;
+  });
+
+  it('says when a trusted computer is found but cannot be reached, until that is over', async () => {
+    fake.found = [found('A', 'aa:bb')];
+    fake.connect = () => Promise.reject(new Error('timed out'));
+    const { lan, unreachable } = transport(() => 'A');
+    lan.start();
+    await flush();
+    expect(unreachable).toEqual(['A']);
+    lan.lookNow();
+    await flush();
+    expect(unreachable).toEqual(['A']);
+    // Its firewall lets this computer in now.
+    fake.connect = null;
+    lan.lookNow();
+    await flush();
+    expect(unreachable).toEqual(['A', null]);
+    lan.close();
+
+    // A device nobody vouched for is not said to be there.
+    fake.found = [found('A', '99:99')];
+    const other = transport(() => 'A');
+    other.lan.start();
+    await flush();
+    expect(other.unreachable).toEqual([]);
+    other.lan.close();
+  });
+
   it('does not keep a connection that completed as this device became coordinator', async () => {
     fake.calls.length = 0;
     fake.found = [found('A', 'aa:bb')];
     let enabled = true;
     let complete: (id: string) => void = () => undefined;
-    fake.connect = () => new Promise((resolve) => (complete = resolve));
+    fake.connect = (address) =>
+      address === '192.168.1.20'
+        ? new Promise((resolve) => (complete = resolve))
+        : Promise.reject(new Error('unreachable'));
     const { lan, log } = transport(
       () => 'A',
       () => enabled,
@@ -199,6 +264,45 @@ describe('following the coordinator on the LAN (D14, D21)', () => {
     expect(lan.open).toBe(false);
     lan.close();
     fake.connect = null;
+  });
+});
+
+describe('reaching a computer at any of its addresses (native apps M3.5)', () => {
+  it('keeps the first that answers and closes the others', async () => {
+    const opens = new Map<string, (connection: string) => void>();
+    const discarded: string[] = [];
+    const result = firstToOpen(
+      ['a', 'b', 'c'],
+      (address) =>
+        address === 'a'
+          ? Promise.reject(new Error('refused'))
+          : new Promise((resolve) => opens.set(address, resolve)),
+      (connection) => discarded.push(connection),
+    );
+    expect([...opens.keys()]).toEqual(['b', 'c']);
+    opens.get('c')!('via c');
+    expect(await result).toBe('via c');
+    opens.get('b')!('via b');
+    await Promise.resolve();
+    expect(discarded).toEqual(['via b']);
+  });
+
+  it('gives up when none answers, or none in time', async () => {
+    const refuse = () => Promise.reject(new Error('refused'));
+    expect(await firstToOpen(['a', 'b'], refuse, () => undefined)).toBeNull();
+    expect(await firstToOpen([], refuse, () => undefined)).toBeNull();
+    const discarded: string[] = [];
+    let late: (connection: string) => void = () => undefined;
+    const hanging = firstToOpen(
+      ['a'],
+      () => new Promise((resolve) => (late = resolve)),
+      (connection) => discarded.push(connection),
+      5,
+    );
+    expect(await hanging).toBeNull();
+    late('late');
+    await Promise.resolve();
+    expect(discarded).toEqual(['late']);
   });
 });
 

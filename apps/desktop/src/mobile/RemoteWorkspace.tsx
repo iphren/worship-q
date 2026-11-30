@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon';
 import { native } from '../platform/native';
 import { appSocket } from './appSocket';
 import { listStore } from './listStore';
-import { fileUrl, fromView, grantAccount, relayUrl, type RemoteEntry } from './remoteList';
+import { fileUrl, fromView, grantAccount, relayUrl, venueId, type RemoteEntry } from './remoteList';
 import { appWays } from './ways';
 
 /** The entry as the list has it now: its trusted devices change with each view. */
@@ -35,7 +35,7 @@ async function connect(entry: RemoteEntry): Promise<RemoteConnection> {
     connect: () => {
       const now = current(entry);
       return appSocket(
-        { relayUrl: relayUrl(now), workspace: now.workspace ?? '', trusted: now.devices },
+        { relayUrl: relayUrl(now), workspace: venueId(now), trusted: now.devices },
         appWays,
       );
     },

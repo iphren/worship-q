@@ -391,6 +391,8 @@ export const desktop: Record<DesktopKey, string> = {
   'church.tokenRetry': '再次請求',
   'church.tokenMissing': '這台電腦的教會憑證已不在系統鑰匙圈中。請斷開連線，然後用註冊碼重新連線。',
   'live.lost': '主控電腦沒有回應。',
+  'live.lanUnreachable':
+    '「{name}」在這個網路上，但無法連線。它的防火牆可能封鎖了 Worship Q：如果是 Windows 電腦，請在那台電腦上查看 Worship Q 裡的警告。',
   'live.carryOn': '在這裡繼續',
   'live.carryOnHint': '在這台電腦上從最後一張投影片繼續。',
   'live.demoted': '另一台電腦已接管投影，這台電腦現在跟隨它。',
@@ -470,6 +472,8 @@ export const desktop: Record<DesktopKey, string> = {
   'remote.viewer': '觀看端不接收手機。請在「設定」中退出僅觀看模式，才能在這裡批准手機。',
   'remote.offline': '正在連線伺服器… 連上後手機就能加入。',
   'remote.scan': '用手機相機掃描，或傳送連結。每部手機都必須在這裡批准。代碼每隔幾分鐘更換一次。',
+  'remote.appOnly':
+    '這台電腦無法連線伺服器，所以只有 Worship Q 應用程式可以使用這個代碼：請在本網路上用已安裝該應用程式的手機掃描。每部手機都必須在這裡批准。代碼每隔幾分鐘更換一次。',
   'remote.copyLink': '複製連結',
   'remote.copied': '已複製',
   'remote.requests': '等待批准',
@@ -600,7 +604,7 @@ export const desktop: Record<DesktopKey, string> = {
   'media.imageTooLarge': '這張圖片太大：超過 1 億像素。',
   'media.imageUnreadable': '這個檔案不是 Worship Q 能讀取的圖片。',
   'media.waiting': '正在等待…',
-  'media.processing': '正在教會伺服器上處理…',
+  'media.processing': '正在處理…',
   'media.converting': '正在準備照片…',
   'media.tryAgain': '重試',
   'media.dismiss': '關閉',
@@ -665,7 +669,7 @@ export const desktop: Record<DesktopKey, string> = {
   'audio.takenOver': '{name}接管了現場音訊廣播，所以這裡已關閉。再次開啟即可收回。',
   'audio.elsewhere': '{name}正在廣播現場音訊。',
   'audio.sharingBlocked':
-    '必須先更新教會伺服器，其他裝置才能聽到這個廣播。在此期間，擷取和音量表照常工作。',
+    '必須先更新伺服器，其他裝置才能聽到這個廣播。在此期間，擷取和音量表照常工作。',
   'audio.recordedNote': '教會錄製現場音訊期間，這個廣播會被錄製在教會的伺服器上。',
   'audio.recording.off': '未錄製：教會已關閉錄製。',
   'audio.recording.unsupported': '未錄製：這台電腦無法錄製音訊。',
@@ -682,8 +686,8 @@ export const desktop: Record<DesktopKey, string> = {
   'listen.status.waiting': '已連線；廣播正在等待輸入',
   'listen.status.reconnecting': '正在重新連線…',
   'listen.status.full': '廣播已滿：已有十人在收聽',
-  'listen.status.unreachableRelay': '無法連線。已嘗試教會的中繼；區域網路可能阻止了它。',
-  'listen.status.unreachableNone': '無法從區域網路連線，而教會的伺服器沒有提供中繼。',
+  'listen.status.unreachableRelay': '無法連線。已嘗試中繼；區域網路可能阻止了它。',
+  'listen.status.unreachableNone': '無法從區域網路連線，而伺服器沒有提供中繼。',
   'listen.delay': '{ms} 毫秒',
   'listen.delayUnknown': '–',
   'listen.path.direct': '直連',
@@ -801,6 +805,13 @@ export const desktop: Record<DesktopKey, string> = {
   'media.publicLimit':
     '這台電腦今天新增的投影片和圖片已達公共伺服器的上限。請在 {hours} 小時後重試，或使用教會自己的伺服器。',
   'media.publicBusy': '公共伺服器正在轉換其他投影片。請稍後重試。',
+  'media.publicTooBig': '這個檔案對 Worship Q 公共伺服器來說太大。請匯出較小的版本後重試。',
+  'media.publicClosed': '傳送時連線已關閉。請檢查這台電腦的網路後重試。',
+  'media.publicUnavailable': 'Worship Q 公共伺服器暫時無法處理這個檔案。請稍後重試。',
+  'bible.publicOffline':
+    '新增經文需要 Worship Q 公共伺服器，但目前無法連線。請檢查這台電腦的網路。流程表中已有的經文仍可投影。',
+  'bible.publicNotOffered': 'Worship Q 公共伺服器暫時沒有提供聖經。',
+  'devices.viaPublic': '透過 Worship Q 公共伺服器連線',
   'video.goneHere': '這個影片已不在這台電腦上。請用「使用新版本」重新加入檔案。',
   'cleanup.banner': '只存在於這台電腦上的舊影片佔用了 {size}。刪除它們可以釋放空間。',
   'cleanup.review': '檢視',
@@ -834,4 +845,14 @@ export const desktop: Record<DesktopKey, string> = {
   'mobile.notInvitation': '請掃描 Worship Q 投影電腦上顯示的邀請 QR 碼。',
   'mobile.noCamera': '請在系統設定中允許 Worship Q 使用相機，以便掃描 QR 碼。',
   'mobile.openSettings': '開啟設定',
+
+  // The Windows firewall and the venue network (native apps M3.4).
+  'firewall.blocked':
+    'Windows 防火牆在這個網路上封鎖了 Worship Q，所以這裡的手機和其他電腦無法連線這台電腦。',
+  'firewall.notAllowed':
+    'Windows 防火牆還沒有在這個網路上允許 Worship Q，所以這裡的手機和其他電腦無法連線這台電腦。',
+  'firewall.allow': '在所有網路上允許',
+  'firewall.allowing': '正在等待系統管理員確認…',
+  'firewall.refused': '未允許：系統管理員確認已被拒絕。',
+  'firewall.failed': '無法變更防火牆。請再試一次，或請負責這台電腦的人協助。',
 };

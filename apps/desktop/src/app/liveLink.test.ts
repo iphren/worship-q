@@ -135,6 +135,8 @@ async function desktop(
     log?: { batches: LogBatch[]; reachable: () => boolean };
     /** Syncs content with this fake church instance when the live link asks. */
     content?: ReturnType<typeof contentServer>;
+    /** Whether a phone connected to this desktop is on the venue network. */
+    phoneOnLan?: (connection: string) => boolean;
   } = {},
 ) {
   const driver = options.driver ?? openNodeDriver();
@@ -270,6 +272,7 @@ async function desktop(
     host,
     deviceId: () => deviceId,
     deviceName: () => name,
+    phoneOnLan: options.phoneOnLan,
     presentationLog,
     capabilities,
     syncContent: options.content ? () => options.content!.sync(session, store) : undefined,
@@ -676,6 +679,22 @@ describe('operators together (M2)', () => {
     );
     await settle();
     expect(again.received[0]).toEqual({ type: 'approved', grant: approved.grant });
+  });
+
+  it('lists a phone on the venue network as on this network (M3.7, G)', async () => {
+    const time = clock();
+    const dir = directory();
+    const relay = new Relay(dir, time.ms);
+    const onLan = vi.fn(() => true);
+    const a = await desktop('A', time, relay, dir, null, { phoneOnLan: onLan });
+    await settle();
+    const controller = { connection: 'c1', grantId: 'g1', name: 'Sam' };
+    vi.spyOn(a.host, 'connected', 'get').mockReturnValue([controller]);
+    (a.link as unknown as { refreshDevices(): void }).refreshDevices();
+    expect(a.link.status.devices).toContainEqual(
+      expect.objectContaining({ name: 'Sam', role: 'phone', connection: 'lan' }),
+    );
+    expect(onLan).toHaveBeenCalledWith('c1');
   });
 
   it('Disconnect all on one computer drops phones approved on another (M8.3)', async () => {

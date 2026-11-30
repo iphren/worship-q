@@ -1,6 +1,6 @@
-import { routerView } from '@worship-q/protocol';
+import { readScanned, routerView } from '@worship-q/protocol';
 import { describe, expect, it } from 'vitest';
-import { ROUTER_LINKS, inviteLink, type InviteLinkFields } from './inviteLink';
+import { ROUTER_LINKS, inviteLink, remoteInvite, type InviteLinkFields } from './inviteLink';
 
 const LAN = { fingerprint: 'ab:cd', addresses: ['10.0.0.2', '10.0.0.3'], port: 47311 };
 
@@ -79,3 +79,81 @@ function phonePageReads(link: string) {
     port: hash.get('p'),
   };
 }
+
+describe('remoteInvite (native apps M3.3)', () => {
+  const base = { local: 'record-1', invite: 'd.s', lan: LAN };
+
+  it('a church workspace: its server and workspace, with the hints, online or not', () => {
+    const fields = {
+      ...base,
+      kind: 'church' as const,
+      server: 'https://church.org',
+      workspace: 'ws-1',
+    };
+    expect(remoteInvite({ ...fields, online: true }, false)).toEqual({
+      link: 'https://church.org/remote/?w=ws-1#i=d.s&f=ab%3Acd&a=10.0.0.2%2C10.0.0.3&p=47311',
+      appOnly: false,
+    });
+    // The church server is out: the same link, which only the app can use now.
+    expect(remoteInvite({ ...fields, online: false }, false)).toEqual({
+      link: 'https://church.org/remote/?w=ws-1#i=d.s&f=ab%3Acd&a=10.0.0.2%2C10.0.0.3&p=47311',
+      appOnly: true,
+    });
+    // Out, and nothing known on the venue network: no phone could use one.
+    expect(remoteInvite({ ...fields, online: false, lan: null }, false)).toBeNull();
+    // Never the permanent identifier: a church workspace is not local.
+    expect(remoteInvite({ ...fields, online: true }, true)?.link).not.toContain('l=');
+  });
+
+  it('a local workspace online: the public server, with its permanent identifier', () => {
+    const fields = {
+      ...base,
+      kind: 'local' as const,
+      server: 'https://public.worship-q.com',
+      workspace: 'pub-1',
+      online: true,
+    };
+    expect(remoteInvite(fields, false)).toEqual({
+      link: 'https://public.worship-q.com/remote/?w=pub-1#i=d.s&l=record-1&f=ab%3Acd&a=10.0.0.2%2C10.0.0.3&p=47311',
+      appOnly: false,
+    });
+    expect(remoteInvite(fields, true)?.link).toBe(
+      'https://app.worship-q.com/j#s=public.worship-q.com&w=pub-1&l=record-1&i=d.s&f=ab:cd&a=10.0.0.2,10.0.0.3&p=47311',
+    );
+    const scanned = readScanned(remoteInvite(fields, false)!.link);
+    expect(scanned).toMatchObject({ workspace: 'pub-1', local: 'record-1', invite: 'd.s' });
+  });
+
+  it('a local workspace with no relay: a router link the app reads, even with router links off', () => {
+    const expected = {
+      link: 'https://app.worship-q.com/j#l=record-1&i=d.s&f=ab:cd&a=10.0.0.2,10.0.0.3&p=47311',
+      appOnly: true,
+    };
+    // It never joined the public server.
+    expect(
+      remoteInvite({ ...base, kind: 'local', server: null, workspace: null, online: false }, false),
+    ).toEqual(expected);
+    // It did, but the public server cannot be reached now.
+    expect(
+      remoteInvite(
+        {
+          ...base,
+          kind: 'local',
+          server: 'https://public.worship-q.com',
+          workspace: 'pub-1',
+          online: false,
+        },
+        false,
+      ),
+    ).toEqual(expected);
+    expect(readScanned(expected.link)).toMatchObject({ local: 'record-1', lan: LAN });
+    expect(routerView(expected.link.split('#')[1]!)).toEqual({ kind: 'app-only' });
+    // Not serving the venue network: nothing to show.
+    expect(
+      remoteInvite(
+        { ...base, kind: 'local', server: null, workspace: null, online: false, lan: null },
+        false,
+      ),
+    ).toBeNull();
+  });
+});

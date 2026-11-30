@@ -459,7 +459,7 @@ function Connected() {
   const status = useCloud();
   const [confirm, setConfirm] = useState(false);
   const state = status.state!;
-  const { sync, relay, backup, live } = status;
+  const { sync, relay, backup, live, lanUnreachable } = status;
   const connection = live?.transport === 'lan' ? t('church.viaLan') : t('church.viaRelay');
   const liveText =
     relay.kind === 'connecting'
@@ -501,6 +501,9 @@ function Connected() {
         })}
       </p>
       <p className={syncTone}>{syncText}</p>
+      {lanUnreachable !== null && (
+        <p className="text-amber-300">{t('live.lanUnreachable', { name: lanUnreachable })}</p>
+      )}
       <p className="text-slate-300">
         {liveText}
         {relay.kind === 'connected' && live && (

@@ -1,5 +1,5 @@
 import type { RemoteDevice } from '@worship-q/protocol';
-import type { PhoneSocket } from '@worship-q/phone';
+import { FOUND_UNREACHABLE, type PhoneSocket } from '@worship-q/phone';
 
 /** One open way to the workspace, not yet carrying anything. */
 export interface Candidate {
@@ -26,7 +26,10 @@ export interface Ways {
 export interface Target {
   /** The relay's address, or null for a workspace reached only on the venue network. */
   relayUrl: string | null;
-  /** What the devices advertise on the venue network: the workspace's server identifier. */
+  /**
+   * What the devices advertise on the venue network: a church workspace's server identifier,
+   * or a local workspace's permanent one (N22).
+   */
   workspace: string;
   /** The only devices this phone trusts on the venue network (N30). */
   trusted: RemoteDevice[];
@@ -60,6 +63,8 @@ export function appSocket(target: Target, ways: Ways, timing: Timing = TIMING): 
   let grace: ReturnType<typeof setTimeout> | undefined;
   let lanPending = 0;
   let browsing = true;
+  /** mDNS found a trusted device: it is on this network, whether or not it answers. */
+  let found = false;
   let relayPending = target.relayUrl !== null;
   let finished = false;
 
@@ -99,7 +104,7 @@ export function appSocket(target: Target, ways: Ways, timing: Timing = TIMING): 
   function settle(): void {
     if (chosen || finished || lanPending > 0 || browsing) return;
     if (relayReady) return choose(relayReady);
-    if (!relayPending) end('unreachable');
+    if (!relayPending) end(found ? FOUND_UNREACHABLE : 'unreachable');
   }
 
   function arrived(candidate: Candidate): void {
@@ -139,10 +144,11 @@ export function appSocket(target: Target, ways: Ways, timing: Timing = TIMING): 
   if (target.trusted.length === 0) browsing = false;
   else {
     ways.browse(target.workspace, timing.browseSeconds).then(
-      (found) => {
-        for (const device of found) {
+      (devices) => {
+        for (const device of devices) {
           const known = trusted.get(device.fingerprint.toUpperCase());
           if (!known) continue;
+          found = true;
           for (const address of device.addresses) tryLan(address, device.port, known.fingerprint);
         }
         browsing = false;

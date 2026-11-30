@@ -968,3 +968,41 @@ describe('the operator devices phones may trust on the venue network (N30)', () 
     expect(view.view).not.toHaveProperty('devices');
   });
 });
+
+describe('the workspace’s name on phones (native apps M3.7, F)', () => {
+  let name: string;
+
+  beforeEach(() => {
+    host.dispose();
+    name = '';
+    host = new RemoteHost(session, () => name);
+    sent = [];
+    host.attach({
+      send: (to, message) => sent.push({ to, message }),
+      drop: () => undefined,
+      local: (connection) => connection === 'venue',
+    });
+    host.setVenueName(() => 'Pat’s MacBook Pro');
+  });
+
+  const nameSentTo = (connection: string) => {
+    const message = lastTo(connection);
+    return message?.type === 'view' ? message.view.workspaceName : null;
+  };
+
+  it('names one with no name by the computer on the venue network, and never through a server', async () => {
+    await approved('venue');
+    await approved('relay');
+    expect(nameSentTo('venue')).toBe('Pat’s MacBook Pro');
+    expect(nameSentTo('relay')).toBe('');
+    expect(JSON.stringify(sent.filter((each) => each.to === 'relay'))).not.toContain('Pat');
+  });
+
+  it('sends the workspace’s own name to every phone when it has one', async () => {
+    name = 'Youth';
+    await approved('venue');
+    await approved('relay');
+    expect(nameSentTo('venue')).toBe('Youth');
+    expect(nameSentTo('relay')).toBe('Youth');
+  });
+});

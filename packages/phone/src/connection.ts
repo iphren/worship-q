@@ -41,6 +41,13 @@ export interface PhoneSocket {
   onclose: ((info: { code?: number; reason?: string; wasClean?: boolean }) => void) | null;
 }
 
+/**
+ * The reason a connection attempt closes with when a computer this phone trusts was found on
+ * the venue network, none of its addresses answered, and no server did either (native apps
+ * M3.5): often that computer's firewall.
+ */
+export const FOUND_UNREACHABLE = 'found-unreachable';
+
 /** Where a phone keeps its name and its grant for one workspace. */
 export interface PhoneStore {
   name(): string;
@@ -202,6 +209,19 @@ export class RemoteConnection {
     return () => this.listeners.delete(listener);
   };
 
+  private foundUnreachable_ = false;
+
+  /** The last attempt found the computer on this network but could not reach it (M3.5). */
+  get foundUnreachable(): boolean {
+    return this.foundUnreachable_;
+  }
+
+  private setFoundUnreachable(found: boolean): void {
+    if (found === this.foundUnreachable_) return;
+    this.foundUnreachable_ = found;
+    for (const listener of [...this.listeners]) listener();
+  }
+
   private set(state: RemoteState): void {
     this.state_ = state;
     for (const listener of [...this.listeners]) listener();
@@ -232,6 +252,7 @@ export class RemoteConnection {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.via = socket.via;
+      this.setFoundUnreachable(false);
       socket.send(
         JSON.stringify({
           type: 'hello',
@@ -305,6 +326,7 @@ export class RemoteConnection {
         openForMs: Date.now() - openedAt,
         sinceLastMessageMs: Date.now() - lastMessageAt,
       });
+      if (this.socket === socket) this.setFoundUnreachable(event.reason === FOUND_UNREACHABLE);
       lost();
     };
   }

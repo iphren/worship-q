@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  FOUND_UNREACHABLE,
   RemoteConnection,
   remoteVideoPosition,
   SEEK_WAIT_MS,
@@ -364,5 +365,34 @@ describe('seeking a video before the desktop shows it', () => {
     view({}, again);
     expect(shown()).toBe(40);
     connection.stop();
+  });
+});
+
+describe('a computer found but not reached (native apps M3.5)', () => {
+  it('is said until an attempt opens, or ends another way', () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const connection = new RemoteConnection(fakeLink());
+    let told = 0;
+    connection.subscribe(() => void told++);
+    connection.start();
+    expect(connection.foundUnreachable).toBe(false);
+    const before = told;
+    FakeSocket.all.at(-1)!.onclose?.({ reason: FOUND_UNREACHABLE });
+    expect(connection.foundUnreachable).toBe(true);
+    expect(told).toBeGreaterThan(before);
+    // Still said while the next attempt is under way.
+    vi.advanceTimersByTime(1000);
+    expect(connection.state.kind).toBe('connecting');
+    expect(connection.foundUnreachable).toBe(true);
+    FakeSocket.all.at(-1)!.onclose?.({ reason: 'unreachable' });
+    expect(connection.foundUnreachable).toBe(false);
+    vi.advanceTimersByTime(2000);
+    FakeSocket.all.at(-1)!.onclose?.({ reason: FOUND_UNREACHABLE });
+    vi.advanceTimersByTime(4000);
+    FakeSocket.all.at(-1)!.opened();
+    expect(connection.foundUnreachable).toBe(false);
+    connection.stop();
+    vi.useRealTimers();
   });
 });

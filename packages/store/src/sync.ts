@@ -92,6 +92,12 @@ export interface SyncState {
    * nothing is synchronized there.
    */
   publicServer: boolean;
+  /**
+   * This computer's identifier on the venue network while the workspace has no church
+   * server and no public server's either (native apps M3.1): made here once, so phones can
+   * reach it with no internet. Null until first needed.
+   */
+  localDeviceId: string | null;
 }
 
 export const EMPTY_SYNC_STATE: SyncState = {
@@ -116,6 +122,7 @@ export const EMPTY_SYNC_STATE: SyncState = {
   manageLibrary: null,
   manageLibraryTypes: null,
   publicServer: false,
+  localDeviceId: null,
 };
 
 export interface AppliedChanges {

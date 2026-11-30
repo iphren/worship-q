@@ -397,6 +397,14 @@ describe('the upload queue (U15, U16)', () => {
     expect(uploadMessage(new Error('proxy-too-large'), 'video', '/p/a.mp4')).toContain('proxy');
   });
 
+  it('never speaks of a church server when the public server refused a file', () => {
+    const codes = ['proxy-too-large', 'connection-closed', 'unauthorized', 'decks-unavailable'];
+    for (const code of codes) {
+      const message = uploadMessage(new Error(code), 'slides', '/p/a.pptx', null, true);
+      expect(message).not.toMatch(/church|administrator/);
+    }
+  });
+
   it('refuses a video this computer cannot play, sending nothing', async () => {
     const h = harness();
     h.probes['/p/av1.webm'] = new Error('timed out');

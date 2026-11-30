@@ -1,8 +1,10 @@
 import type { ConnectedDevice } from '@worship-q/protocol';
 import { useState } from 'react';
 import { useApp, useCloud, useRemoteHost } from '../app/context';
+import { liveDeviceId } from '../app/localWorkspace';
 import { t, type MessageKey } from '@worship-q/i18n/desktop';
 import { ConfirmDialog } from './Dialog';
+import { connectionKey, devicesNotice } from './serverText';
 
 const ROLE_KEY: Record<ConnectedDevice['role'], MessageKey> = {
   coordinator: 'devices.role.coordinator',
@@ -23,11 +25,13 @@ export function ConnectedDevices() {
   const host = useRemoteHost();
   const [confirmAll, setConfirmAll] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!live || relay.kind !== 'connected') {
-    return <p className="text-sm text-slate-400">{t('church.remoteConnecting')}</p>;
+  const isPublic = !state?.joinedAt;
+  const notice = devicesNotice(live?.role ?? null, relay.kind === 'connected', isPublic);
+  if (!live || notice) {
+    return <p className="text-sm text-slate-400">{notice && t(notice)}</p>;
   }
   const devices = live.devices;
-  const me = state?.deviceId ?? '';
+  const me = liveDeviceId(state);
   const nameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? id;
   const outputId = (device: ConnectedDevice) => device.id.replace(/^output:/, '');
 
@@ -62,7 +66,7 @@ export function ConnectedDevices() {
                     device.via !== me &&
                     ` · ${t('devices.via', { name: nameOf(device.via) })}`}
                   {' · '}
-                  {device.connection === 'lan' ? t('church.viaLan') : t('church.viaRelay')}
+                  {t(connectionKey(device.connection, isPublic))}
                   {device.missingFonts && device.missingFonts.length > 0 && (
                     <span className="text-amber-300"> · {device.missingFonts.join(', ')}</span>
                   )}
