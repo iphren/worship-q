@@ -24,6 +24,17 @@ export function venueWorkspaceId(state: IdentityState | null, recordId: string):
 }
 
 /**
+ * The workspace's name: the church's once joined, else its own as it is now, not as it was
+ * when the workspace joined the public server. Empty when it has none.
+ */
+export function workspaceName(
+  state: { joinedAt: string | null; workspaceName: string | null } | null,
+  recordName: string,
+): string {
+  return (state?.joinedAt && state.workspaceName) || recordName;
+}
+
+/**
  * This computer's identifier in the live link: the server's, when it has one, since the
  * relay names devices by it; else the one made here for a local workspace.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveAtLaunch, liveDeviceId, venueWorkspaceId } from './localWorkspace';
+import { liveAtLaunch, liveDeviceId, venueWorkspaceId, workspaceName } from './localWorkspace';
 
 const local = {
   deviceId: null,
@@ -33,6 +33,24 @@ describe('a local workspace on the venue network (native apps M3.1)', () => {
     expect(liveDeviceId(local)).toBe('local-device');
     expect(liveDeviceId({ ...local, deviceId: 'public-device' })).toBe('public-device');
     expect(liveDeviceId(null)).toBe('');
+  });
+});
+
+describe('the workspace’s name on phones (M3.7, F)', () => {
+  it('is its own for a workspace that never joined a server', () => {
+    expect(workspaceName(null, 'Youth')).toBe('Youth');
+    expect(workspaceName({ joinedAt: null, workspaceName: null }, 'Youth')).toBe('Youth');
+  });
+
+  it('is its current one on the public server, not the one it joined with', () => {
+    expect(workspaceName({ joinedAt: null, workspaceName: 'Old' }, 'New')).toBe('New');
+    expect(workspaceName({ joinedAt: null, workspaceName: '' }, 'New')).toBe('New');
+  });
+
+  it('is the church’s once joined, else its own', () => {
+    const joinedAt = '2026-01-01T00:00:00Z';
+    expect(workspaceName({ joinedAt, workspaceName: 'Church' }, 'Own')).toBe('Church');
+    expect(workspaceName({ joinedAt, workspaceName: '' }, 'Own')).toBe('Own');
   });
 });
 

@@ -104,7 +104,7 @@ import {
   syncTarget,
   type Service,
 } from './publicServer';
-import { liveAtLaunch, liveDeviceId, venueWorkspaceId } from './localWorkspace';
+import { liveAtLaunch, liveDeviceId, venueWorkspaceId, workspaceName } from './localWorkspace';
 import { t } from '@worship-q/i18n/desktop';
 
 const SYNC_EVERY_MS = 60_000;
@@ -228,6 +228,8 @@ export class CloudController {
   private timers: number[] = [];
   private syncing = false;
   private appVersion = '';
+  /** This computer's own name, for phones on the venue network only. */
+  private computerName = '';
   private missingFonts: string[] = [];
   private fontsTimer: number | undefined;
   /** The protocol version spoken to the instance: its own when older than ours (D26). */
@@ -240,10 +242,11 @@ export class CloudController {
     this.syncStore = new SyncStore(session.store);
     this.host = new RemoteHost(
       session,
-      () => this.state?.workspaceName ?? '',
+      () => workspaceName(this.state, session.workspace.name),
       () => Date.now(),
       () => this.state?.deviceId ?? null,
     );
+    this.host.setVenueName(() => this.computerName);
     this.client = this.makeClient();
     this.bible = new BibleClient(
       () => this.bibleServer(),
@@ -755,6 +758,7 @@ export class CloudController {
   async start(): Promise<void> {
     this.state = await this.client.load();
     this.appVersion = await getVersion().catch(() => '');
+    this.computerName = (await native.computerName().catch(() => null)) ?? '';
     await this.protectCredentials();
     this.update({ state: this.state, sync: this.client.status });
     // A computer that left its church before the defaults were forgotten on leaving.
