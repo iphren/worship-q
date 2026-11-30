@@ -74,6 +74,10 @@ The two U30 questions of 18 November 2026 were settled the same day: a kept vide
 
 ## 5. Later
 
+### TODO: pasting files and images
+
+Not started or scheduled; requested on 30 November 2026. Files copied in Finder or Explorer can be pasted into a run sheet or the library, after a dialog shows what will be added. Screenshots and copied images follow as a second step. Decisions and tasks are in the [Pasting Media Task Breakdown](media-paste-task-breakdown.md).
+
 ### TODO: captions for video items
 
 Not planned yet; noted on 22 November 2026, when YouTube videos got live captions on and off (protocol 11, the `videoCaptions` command and the clock's `captions`). Video items should get the same control.
