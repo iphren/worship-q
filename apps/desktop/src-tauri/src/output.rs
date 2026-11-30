@@ -309,6 +309,10 @@ pub async fn open_output(
             // A windowed slideshow can itself be covered, by the main window.
             ignore_covering(built.as_ref());
             steady_timers(built.as_ref());
+            // Its page gets the keys whenever its window has the keyboard, even before a click,
+            // as the main window's does (`run`). This does not take it from the main window.
+            #[cfg(target_os = "macos")]
+            let _ = built.as_ref().set_focus();
             set_presenting(true);
             built.as_ref().window()
         }
