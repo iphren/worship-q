@@ -258,7 +258,10 @@ Results: [the native apps spike](spikes/native-apps.md).
   - **App, on iOS and Android:** registers `worship-q://` and reads `worship-q://j#…` as the router link with the same fragment, with the same checks (N13, N22); anything else is not an invitation. It opens both when it starts the app and when the app is already running: on iOS, links that start the app needed their own fix in M3 (problem A), so this is tested for the custom scheme too. Another app could register the same scheme and receive the invitation. It could then ask to join, so the operator's approval still decides, and a grant is never in a link.
   - **Page:** the button for every valid invitation, passing the fragment on unchanged and only when tapped (criterion 24). It says that it is for people who have the app. In English, Simplified and Traditional Chinese, with automated tests for reading the link and for the page.
 - App Store: TestFlight, privacy label, review notes with a demo of the local workspace.
-- Google Play: the organisation account (N6), the listing, review.
+- Google Play: the listing and review, from the organisation account (N6).
+  - **Done (30 November 2026):** the organisation account is verified, the app is created in Play Console as **Worship Q**, and `com.worship_q.app` shows as registered under **Android developer verification**. Nothing is uploaded. Three keys are already listed there as verified. The page does not say what each is for, and none is the development key in `assetlinks.json`, so none is added to that file yet.
+  - **First upload:** let Google generate the app signing key. Take its certificate's fingerprint from Play's **App signing** page, not from the list of three, before updating `assetlinks.json`.
+  - **Every upload, internal tests included:** check that automatic protection is off. It was inactive on 30 November 2026, but that does not show what a release will use, and turning it off for one release does not carry over to the next. Its installer check can need a connection when the Play Store app has been offline for a long time ([Google's help](https://support.google.com/googleplay/android-developer/answer/10183279?hl=en)), and Worship Q must work at venues with no internet.
 - The website's download page gains the store links.
 
 **Done when:** **Open in Worship Q** opens the right workspace from Firefox on an iPhone, an iPad and an Android phone, with the app closed and with another workspace open, and the page still offers the phone page or the store links without the app; **Worship Q** is in both stores. Router links are switched on only after both.
@@ -271,7 +274,7 @@ A walkthrough at a rehearsal recorded in `docs/acceptance/native-apps.md`, befor
 
 M0 first, after the identifiers and association files it needs. M1 and M3 can run beside M2. M4 builds on M2's screens; M5 on M4. M7 follows M5, and the public release follows M7.
 
-The account work in M6 starts at M0: Google's D-U-N-S check on the Play organisation account can take weeks, and the Play signing certificate must be added to `assetlinks.json`. Internal builds through TestFlight and Google Play's internal track can start after M2. App Review the first time takes longest, so the first submission goes in as soon as M5 is stable.
+The account work in M6 starts at M0, as Google's checks on the Play organisation account can take weeks; they were finished by 30 November 2026 ([M6](#m6--store-release-m)). The Play signing certificate must still be added to `assetlinks.json`. Internal builds through TestFlight and Google Play's internal track can start after M2. App Review the first time takes longest, so the first submission goes in as soon as M5 is stable.
 
 ## 9. Rollout
 
