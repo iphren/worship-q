@@ -45,7 +45,7 @@ These follow from the plan and the spike. Those marked **P** were proposed here 
 | A4 | **P.** A remote-control workspace is kept in one small file in the app's data folder, one entry per workspace; its grant is in the keychain under that entry. No database: there is nothing to query. |
 | A5 | The phone's name is asked once per device and used for every workspace, as the phone page asks once per browser. |
 | A6 | Each entry is matched by the server's host and the workspace's server identifier, or by the permanent identifier `l` (N13, N22). A direct link (N31) is matched by its full server address. |
-| A7 | **P.** No custom `worship-q://` scheme in M2. The plan gave the router page an **Open in Worship Q** button using one, but iOS already shows its own banner for this on the router page (seen in M1), and Android opens App Links directly. Revisit if testers ask for it. |
+| A7 | **P.** No custom `worship-q://` scheme in M2. The plan gave the router page an **Open in Worship Q** button using one, but iOS already shows its own banner for this on the router page (seen in M1), and Android opens App Links directly. Revisit if testers ask for it. **Revisited 30 November 2026:** agreed to plan it for M6, before router links are switched on, as a link can open in a browser other than Safari ([plan](native-apps-plan.md#m6--store-release-m)). |
 | A8 | The app's mDNS on iOS uses the system's Bonjour (`bonjour.rs` from the spike, made production code); Android keeps `mdns-sd`, to be checked on the test phone. |
 | A9 | The app uses Tauri's official barcode scanner plugin for the in-app scanner. |
 

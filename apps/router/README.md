@@ -18,6 +18,7 @@ This writes `dist/`: the files in `public/`, and `j/index.html` with its script 
 
 - `assetlinks.json` holds the fingerprint of **one development computer's Android debug key**. Before release, replace it with the **app signing key certificate** from Play Console (Test and release, App signing), which exists once the first build is uploaded, and add the upload key's only if testers install builds signed with it.
 - Fill in the store links in `src/j/words.ts`.
+- Add **Open in Worship Q** to the page, and `worship-q://` links to the app, before `ROUTER_LINKS` is switched on ([plan, M6](../../docs/native-apps-plan.md#m6--store-release-m)).
 - `apple-app-site-association` is final: it names the release app identifier.
 
 ## Deploy
