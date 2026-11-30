@@ -670,7 +670,7 @@ export const desktop = {
   'media.imageTooLarge': 'This image is too large: it has more than 100 megapixels.',
   'media.imageUnreadable': 'This file is not an image Worship Q can read.',
   'media.waiting': 'Waiting…',
-  'media.processing': 'Processing on the church server…',
+  'media.processing': 'Processing…',
   'media.converting': 'Preparing the photo…',
   'media.tryAgain': 'Try again',
   'media.dismiss': 'Dismiss',
@@ -740,7 +740,7 @@ export const desktop = {
     '{name} took the live audio broadcast over, so it was turned off here. Turn it on again to take it back.',
   'audio.elsewhere': '{name} is broadcasting live audio.',
   'audio.sharingBlocked':
-    'The church server must be updated before other devices can hear this broadcast. Capture and the level meter work meanwhile.',
+    'The server must be updated before other devices can hear this broadcast. Capture and the level meter work meanwhile.',
   'audio.recordedNote':
     'The broadcast is recorded on the church’s server, while the church records live audio.',
   'audio.recording.off': 'Not recorded: the church has turned recording off.',
@@ -761,9 +761,9 @@ export const desktop = {
   'listen.status.reconnecting': 'Reconnecting…',
   'listen.status.full': 'The broadcast is full: ten are listening already',
   'listen.status.unreachableRelay':
-    'Could not connect. The church’s relay was tried; this network may block it.',
+    'Could not connect. The relay was tried; this network may block it.',
   'listen.status.unreachableNone':
-    'Could not connect from this network, and the church’s server offers no relay.',
+    'Could not connect from this network, and the server offers no relay.',
   'listen.delay': '{ms} ms',
   'listen.delayUnknown': '–',
   'listen.path.direct': 'Direct',
@@ -888,6 +888,16 @@ export const desktop = {
   'media.publicLimit':
     'This computer has added as many slide decks and images today as the public server allows. Try again in {hours} h, or use your church’s own server.',
   'media.publicBusy': 'The public server is busy making other slides. Try again in a minute.',
+  'media.publicTooBig':
+    'This file is too large for the Worship Q public server. Export a smaller version and try again.',
+  'media.publicClosed':
+    'The connection closed while sending. Check this computer’s internet and try again.',
+  'media.publicUnavailable':
+    'The Worship Q public server cannot take this file just now. Try again later.',
+  'bible.publicOffline':
+    'New passages need the Worship Q public server, which cannot be reached. Check this computer’s internet. Passages already in run sheets still present.',
+  'bible.publicNotOffered': 'The Worship Q public server does not offer a Bible just now.',
+  'devices.viaPublic': 'Through the Worship Q public server',
   'video.goneHere':
     'This video is no longer on this computer. Use new version to add the file again.',
   'cleanup.banner': 'Old videos only on this computer use {size}. Remove them to free the space.',

@@ -18,6 +18,33 @@ import {
 import * as output from './output';
 import * as remote from './remote';
 
+describe('text shown whichever server is in use (M3.7, G)', () => {
+  // The same text is shown with a church server, the public server, and with none.
+  const desktopKeys = [
+    'media.processing',
+    'listen.status.unreachableRelay',
+    'listen.status.unreachableNone',
+    'audio.sharingBlocked',
+  ] as const;
+  const remoteKeys = [
+    'live.viaServer',
+    'listen.unreachableRelay',
+    'listen.unreachable',
+    'bible.error.offline',
+    'bible.error.notOffered',
+    'bible.noneOffered',
+  ] as const;
+
+  it.each(['en', 'zh-Hans', 'zh-Hant'] as const)('names no church in %s', (locale) => {
+    for (const key of desktopKeys) {
+      expect(desktop.messages[locale][key], key).not.toMatch(/church|教会|教會/i);
+    }
+    for (const key of remoteKeys) {
+      expect(remote.messages[locale][key], key).not.toMatch(/church|教会|教會/i);
+    }
+  });
+});
+
 describe('interface text', () => {
   it('fills placeholders', () => {
     expect(format('Copy to {date}', { date: 'Sunday' })).toBe('Copy to Sunday');

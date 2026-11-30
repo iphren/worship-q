@@ -132,8 +132,16 @@ export function mediaOffer(info: ServerInfo | null): MediaOffer | null {
 }
 
 /** Why the server cannot take a file of this kind, or null when it can (U19). */
-export function offerProblem(kind: MediaKind, offer: MediaOffer | null): string | null {
+export function offerProblem(
+  kind: MediaKind,
+  offer: MediaOffer | null,
+  isPublic = false,
+): string | null {
   if (!offer) return t('media.needsServer');
+  if (isPublic) {
+    const offered = kind === 'image' ? offer.images : kind === 'video' ? offer.videos : offer.decks;
+    return offered ? null : t('media.publicUnavailable');
+  }
   if (kind === 'image' || kind === 'video') {
     if (!offer.current) return t('media.needsServerUpdate');
     if (kind === 'image' ? !offer.images : !offer.videos) return t('media.needsServerUpdate');

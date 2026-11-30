@@ -1767,6 +1767,7 @@ export class CloudController {
       host: this.host,
       deviceId: () => this.deviceId,
       deviceName: () => this.state?.deviceName ?? t('app.thisComputer'),
+      phoneOnLan: (connection) => this.lanPhones.has(connection),
       capabilities: () => this.capabilities(),
       // The coordinator's messages reach followers both ways; a follower's go the active way.
       send: (message) => {

@@ -89,6 +89,8 @@ export interface LiveLinkDeps {
   host: RemoteHost;
   deviceId: () => string;
   deviceName: () => string;
+  /** Whether a phone connected to this device is on the venue network; absent in tests. */
+  phoneOnLan?: (connection: string) => boolean;
   /** This device's capabilities, re-sent to the coordinator when they change. */
   capabilities: () => Capabilities;
   /** Sends to the active transport; dropped when there is none. */
@@ -833,15 +835,22 @@ export class LiveLink {
       if (admitted && missing.length > 0) warnings.push({ name: peer.name, fonts: missing });
     }
     const phones = [
-      ...this.deps.host.connected.map((c) => ({ grantId: c.grantId, name: c.name, via: me })),
-      ...[...this.followerPhones].flatMap(([via, list]) => list.map((p) => ({ ...p, via }))),
+      ...this.deps.host.connected.map((c) => ({
+        grantId: c.grantId,
+        name: c.name,
+        via: me,
+        connection: this.deps.phoneOnLan?.(c.connection) ? ('lan' as const) : ('relay' as const),
+      })),
+      ...[...this.followerPhones].flatMap(([via, list]) =>
+        list.map((p) => ({ ...p, via, connection: 'relay' as const })),
+      ),
     ];
     for (const phone of phones) {
       admit({
         id: phone.grantId,
         name: phone.name,
         role: 'phone',
-        connection: 'relay',
+        connection: phone.connection,
         lastSeenAt: now,
         via: phone.via,
       });
