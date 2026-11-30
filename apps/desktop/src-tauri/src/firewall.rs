@@ -33,6 +33,8 @@ pub struct Rule {
     pub protocol: i32,
     /// `*`, empty, or a list of ports and ranges: `80,443,5000-5010`.
     pub local_ports: String,
+    /// Only for a Windows service or a Store app, so never for this app, whatever its program.
+    pub limited: bool,
 }
 
 /// Whether phones can reach this computer through the firewall on the networks it is on.
@@ -111,6 +113,7 @@ fn applies(
 ) -> bool {
     rule.enabled
         && rule.inbound
+        && !rule.limited
         && rule.profiles & profile != 0
         && (rule.protocol == PROTOCOL_ANY || rule.protocol == PROTOCOL_TCP)
         && covers_port(&rule.local_ports, port)
@@ -207,8 +210,8 @@ mod windows_firewall {
     use windows::core::{Interface, HSTRING, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, WAIT_OBJECT_0};
     use windows::Win32::NetworkManagement::WindowsFirewall::{
-        INetFwPolicy2, INetFwRule, NetFwPolicy2, NET_FW_ACTION_ALLOW, NET_FW_PROFILE_TYPE2,
-        NET_FW_RULE_DIR_IN,
+        INetFwPolicy2, INetFwRule, INetFwRule3, NetFwPolicy2, NET_FW_ACTION_ALLOW,
+        NET_FW_PROFILE_TYPE2, NET_FW_RULE_DIR_IN,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
@@ -255,6 +258,11 @@ mod windows_firewall {
     fn rule(rule: &INetFwRule) -> windows::core::Result<Rule> {
         unsafe {
             let application = rule.ApplicationName().ok().map(|name| name.to_string());
+            let service = rule.ServiceName().is_ok_and(|name| !name.is_empty());
+            let store_app = rule
+                .cast::<INetFwRule3>()
+                .and_then(|rule| rule.LocalAppPackageId())
+                .is_ok_and(|package| !package.is_empty());
             Ok(Rule {
                 application: application.filter(|name| !name.is_empty()),
                 inbound: rule.Direction()? == NET_FW_RULE_DIR_IN,
@@ -266,6 +274,7 @@ mod windows_firewall {
                     .LocalPorts()
                     .map(|ports| ports.to_string())
                     .unwrap_or_default(),
+                limited: service || store_app,
             })
         }
     }
@@ -398,6 +407,7 @@ mod tests {
             profiles,
             protocol,
             local_ports: "*".into(),
+            limited: false,
         }
     }
 
@@ -475,6 +485,24 @@ mod tests {
             ..prompted(true, ALL, PROTOCOL_TCP)
         };
         assert_eq!(check(&[rule], PROFILE_PRIVATE), Coverage::Allowed);
+    }
+
+    /// Windows has many: a Store app's rule names its package, and a service's its service,
+    /// often with no program (M3.7, E).
+    #[test]
+    fn a_rule_for_a_store_app_or_a_service_does_not_count() {
+        let store_app = |allow| Rule {
+            application: None,
+            limited: true,
+            ..prompted(allow, ALL, PROTOCOL_ANY)
+        };
+        assert_eq!(
+            check(&[store_app(true)], PROFILE_PRIVATE),
+            Coverage::NotAllowed
+        );
+        // Nor does one that blocks, beside a rule that allows this app.
+        let rules = [store_app(false), prompted(true, ALL, PROTOCOL_ANY)];
+        assert_eq!(check(&rules, PROFILE_PRIVATE), Coverage::Allowed);
     }
 
     #[test]
