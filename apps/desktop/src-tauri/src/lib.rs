@@ -91,6 +91,12 @@ pub fn run() {
                 output::ignore_covering(window.as_ref());
                 // Its heartbeats keep their time while it is minimized.
                 output::steady_timers(window.as_ref());
+                // Its page has the keyboard from the start, so pasting and shortcuts work before
+                // the first click. With Tauri's `unstable` feature the page's webview is a child
+                // of the window, and wry gives the keyboard only to one that fills it. Focusing
+                // the webview, not the window, does not bring the app to the front.
+                #[cfg(target_os = "macos")]
+                let _ = window.as_ref().set_focus();
             }
             let root = app.path().app_data_dir()?;
             app.manage(instances::Instances::start(app.handle().clone(), &root));
