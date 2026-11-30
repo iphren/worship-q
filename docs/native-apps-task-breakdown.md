@@ -203,7 +203,7 @@ Those marked **P** are proposed here and wait for the owner.
 | B5 | **P.** Settings on a phone or tablet leave out OBS, the overlay page and output links for OBS, keyboard shortcuts, the workspace list (it is the home screen) and updates. They keep language, typography, backgrounds, live audio, the church connection, viewer mode, connected devices and backup. |
 | B6 | **P.** The mobile output answers the commands `OutputController` already calls. It reports two displays: **This device** (Presenter Mode) and the external display while one is connected. `OutputController` and the frames it sends do not change. |
 | B7 | **P.** The `tao` fix for naming a second screen is carried as a patch in the repository and reported upstream; the patch goes when a release has the fix. |
-| B8 | **P.** Android's output is spiked before it is sized (M4.14), in the emulator with a simulated second display. If Presenter Mode or the external display cannot be drawn there, N34 reopens N1 for Android before any other Android output work. iOS does not wait for it. |
+| B8 | **Agreed 30 November 2026.** Android's output is spiked first of all (M4.15a), before any other M4 work, in the emulator with a simulated second display. It is the one open question that could reopen the framework for a platform, and it is cheap to answer. If Presenter Mode or the external display cannot be drawn there, N34 reopens N1 for Android, and the owner decides before M4 goes on. |
 | B9 | **P.** Removing a local workspace from a phone offers **Export backup** first, then deletes it. The desktop's hidden copy in `removed-workspaces/` is not kept: nobody can reach that folder on a phone. |
 | B10 | **P, beyond the plan.** **Restore from backup** is offered on phones too. The core already has it, and without it a backup from a lost phone restores only on a computer. Say if it should wait. |
 | B11 | **P.** On phones and tablets waiting recordings are kept as files through the Rust core, behind the existing `RecordStorage` interface, with the same 500 MB limit counted from the files. The desktop keeps IndexedDB. |
@@ -246,7 +246,8 @@ Those marked **P** are proposed here and wait for the owner.
 | M4.12 | **Presenter Mode on iPhone and iPad (B6).** The output window over the app on the device's own screen: clean slides that turn with the device (N16), swipes sent as Page Down and Page Up, a tap showing the controls for a few seconds. The window is hidden and shown, not closed. The screen stays awake while this device holds a live presentation (B17; `keep_display_awake` on iOS). | M | M4.2 |
 | M4.13 | **The external display on iPhone and iPad (B6, B7).** The slideshow scene by cable and by AirPlay: the scene declaration, the scene accessory where iOS has it, no safe-area insets on that display, the `tao` patch. The display picker lists it while connected, and the operator turns it on and off. A wired display on iOS 27 was not tested in M0 and is checked here. | M | M4.12 |
 | M4.14 | **Websites and YouTube in the mobile slideshow.** A native web view over the output for a presented website, in Presenter Mode and on the external display, taking no touches; the controls drawn above it; failed loads reported. The localhost page server for YouTube and this device's video files is built for phones, without the OBS pages. | M | M4.12 |
-| M4.15 | **Android's output (B8).** First the spike: Presenter Mode, a second display through `Presentation`, and a website in each, in the emulator. Then the same three tasks for Android, sized from what the spike finds. A cabled display waits for the test phone. | L | M4.12 |
+| M4.15a | **The Android output spike (B8), first of all.** Throwaway code on the spike branch, as in M0, in the emulator with a simulated second display: the slideshow over the app on the device's own screen (Presenter Mode); the slideshow on the second display through `Presentation`, with the controls staying on the device; a website and a YouTube item in each, taking no touches; swipes reaching the slideshow. Each item works, or the gap and its workaround are written down, in the [spike results](spikes/native-apps.md) beside M0's. A failure that N34 names goes to the owner before M4.1 starts. | S | — |
+| M4.15b | **Android's output.** M4.12, M4.13 and M4.14 for Android, sized from what M4.15a found. A cabled display waits for the test phone. | L | M4.15a, M4.12 |
 | M4.16 | **Website scale per device (N35).** The setting in the device's settings, the "− 100% +" control in the preview box while a website other than a YouTube video is presenting, in Chrome's steps, applied to the desktop's slideshow and to the mobile web view. The desktop's part needs nothing else here and can go first. Unit tests on the steps. | M | — (mobile: M4.14) |
 
 ### The venue network, phones and audio
@@ -297,10 +298,10 @@ Those marked **P** are proposed here and wait for the owner.
 
 ### Order
 
-M4.0 → M4.1 → M4.2, then four lines side by side:
+**M4.15a first**, with M4.0 beside it: the spike needs nothing else, and what it finds can change the plan for Android. Then M4.0 → M4.1 → M4.2, and four lines side by side:
 
 - **Screens:** M4.3 beside M4.4 → M4.5 → M4.6, M4.7 and M4.9 in any order → M4.8, M4.10.
-- **Presenting:** M4.12 → M4.13 and M4.14; M4.15's spike can start as soon as M4.12 is understood, and its tasks follow the iOS ones.
+- **Presenting:** M4.12 → M4.13 and M4.14, then M4.15b for Android.
 - **Venue network:** M4.17 → M4.18, M4.21; M4.19 beside them.
 - **On their own:** M4.11 (after M4.0), M4.22, and the desktop's part of M4.16, which can ship in a desktop release before any of this. M5.6 and M5.7 need nothing from the first check and can be done early.
 
@@ -312,7 +313,7 @@ The work up to each check is one branch, merged when its check passes, as M2 and
 
 ### Risks
 
-- **Android's output is unproven** (B8). Everything else Android in these milestones follows iOS code paths that the emulator has run.
+- **Android's output is unproven** until M4.15a (B8), which is why it comes first. Even then the emulator cannot show a cabled display, so M4.15b is not done until the test phone has. Everything else Android in these milestones follows iOS code paths that the emulator has run.
 - **The reload (B1)** is a visible pause on every move between the list and an operator workspace. If it is too long, the alternative is stopping and starting the session in place, which touches the whole application layer.
 - **The desktop's pages on a 390-point screen (B4).** The lyrics editor and the run sheet editor were designed for a wide window with a pointer, and M4.6, M4.7 and M4.10 may grow. A tablet is close to the desktop already.
 - **App Review** of the audio background mode and local network use is first met at M6; the first submission still goes in when M5 is stable.
