@@ -108,12 +108,11 @@ By hand, 30 November 2026:
 - [x] **It was not specific to Worship Q.** The header says an app that has never made macOS ask reports 0. A new throwaway app with its own identifier, opened through Launch Services, read only `accessBehavior` from the general pasteboard, not its types or contents. It also got 2. It still got 2 with `EnablePasteboardPrivacyDeveloperPreview` on, first as a launch argument, then saved for that app alone. The app and setting were removed. Why this Mac reports 2 is not known, and no state where macOS would ask was found.
 - [x] **The probe was signed**, which earlier notes missed. `scripts/dev-runner.sh` signed it with the Developer ID and the release identifier, `com.worship-q.desktop`, despite the identifier in `paste-spike.conf.json`. It was still not a release build: it was a bare program without the hardened runtime, started from a development tool. macOS may link its clipboard permission to the installed app's, so a remembered answer might affect both.
 
-Still open:
+Decided by the project owner:
 
-- [ ] Repeat with a packaged, signed release build opened from Finder.
-- [ ] Try a Mac that reports 0 or 1 for a new app, if one can be found. Paste immediately with Cmd+V and **Edit → Paste** first. Leave the delayed read and the read without a paste until last, because a remembered answer would affect later results. If macOS asks, or the paths do not arrive, try reading while `paste:` is being handled, before the page is told. Record how to do that, or reconsider M1. If no such Mac is found, **this stays an accepted risk, not a pass**, and the project owner decides whether M1 can start.
+- **Skipped, not passed: clipboard access in a packaged release build, and on a Mac that restricts the clipboard.** On 30 November 2026 the project owner accepted the risk that macOS asks or refuses when M1 reads the clipboard, so these checks do not hold up M1. If it is reported later, try reading while `paste:` is being handled. The focus fix still has its own packaged build check.
 
-Whatever the result, M1 should not stay silent when copied files cannot be read. It should say so, and suggest **Add media…**. **`Files` on the page with no native paths does not show this**: a screenshot gives the same, and in M1 a screenshot should do nothing. The native command has to tell a clipboard with no file entries from one whose file entries cannot be read, for example by checking its formats. If macOS denies access, the formats may be hidden too, so that case has to be tried where access is restricted.
+Whatever the result, M1 should not stay silent when copied files cannot be read. It should say so, and suggest **Add media…**. **`Files` on the page with no native paths does not show this**: a screenshot gives the same, and in M1 a screenshot should do nothing. The native command has to tell a clipboard with no file entries from one whose file entries cannot be read, for example by checking its formats. If macOS denies access, the formats may be hidden too, so a blocked clipboard could look empty. C8 in the breakdown now covers this: on macOS 15.4 and later, when a paste looks like copied files but the native read finds no file entries, M1 checks whether `accessBehavior` is 3 (always deny). If it is, M1 says that access is blocked and suggests **Add media…**. A screenshot can show the same message. This has not been tried, as this Mac always reports 2, and it does not cover someone refusing a single prompt.
 
 ### macOS, other files
 
@@ -125,9 +124,11 @@ By hand, 30 November 2026:
 - [x] **The order is not alphabetical.** Seven items arrived as `transparent image.png`, the long-named folder, `诗歌 幻灯片.pptx`, `a first.pdf`, `a folder`, `big video.mp4`, `z last.txt`. All 6 pastes gave the same order, and the page's item types matched it. It was one copy, so this does not show how Finder chooses the order. The check dialog needs to show the order clearly.
 - [x] **The page also sees the files**, with a type for some and no path in the data logged. Folders are included, with an empty type. It can tell that files were pasted, but M1 still needs the native paths. The probe did not read the files' contents through the page.
 
-Still open:
+Decided by the project owner:
 
-- [ ] Compare the order with Finder's, using different views, sort orders and ways of selecting.
+- **Decided, not compared with Finder: use the clipboard's order.** The project owner chose this on 30 November 2026, and C1 and C4 already say it. Three different copies of several files were pasted 6, 4 and 6 times, and each copy kept the same order every time. Two were in name order and the seven items above were not. How each was selected, and Finder's view and sort order, were not recorded.
+
+  A web search that day found no Apple or Microsoft documentation of the order, and nothing on Finder's copy and paste. User reports on related things disagree: one says that the Finder selection AppleScript gets was in the displayed order on Sierra, but in the order clicked on Mojave ([MacScripter, 2018](https://www.macscripter.net/t/finder-file-ordering/71273)). Another thread says that the order clicked was kept only on the Desktop ([MacScripter, 2014](https://www.macscripter.net/t/order-of-selection/67303)). On Windows, a thread about dragging from Explorer found no rule, and one reply said not to depend on the order ([Bytes, 2007](https://post.bytes.com/node/538266)). None of this is evidence for copy and paste, so M1 should not promise an order based on Finder or Explorer. The check dialog shows the order before anything is added.
 - [x] **OneDrive: pasting did not leave the file downloaded.** The log has 3 pastes of one `.pptx` outside the test folder, with its path hidden. Each gave one path, in 0.2 to 0.7 ms. The tester confirmed that it was cloud-only and was not downloaded.
 - [x] **iCloud: pasting did not leave the file downloaded.** The log has 2 pastes of one `.pptx` outside the test folder, with its path hidden. Each gave one path, in 0.2 to 0.3 ms. The tester confirmed that it was cloud-only before the copy and after the pastes.
 - [x] **Reading a path is only the first step.** M1.3 checks each file afterwards, and that could still start a download. M1 must test its check dialog with a cloud-only file from each service, and the upload after it.
@@ -180,7 +181,7 @@ Still open:
 - A paste in a text field also gives the event. C2 now opens the check dialog for copied files there too, and stops their names being typed. The decision is made during the event, from the page's types. Blocking the names works on macOS. Text from Office apps goes in as usual there, even with `Files` beside it. Windows still has to be checked.
 - Decide from the page's `types`, not its items or file count. A file on a disconnected drive has no items and no path, so M1.1 must report it as a file that cannot be read, not as an empty clipboard.
 - Pastes can overlap, so M1.2 must ignore new ones during a read.
-- On macOS, read file URLs on the main thread and resolve each with `filePathURL`. This gave the right paths from Finder as well as from private pasteboards. macOS never asked, but **this has not been tried where macOS restricts the clipboard**, so M1 may still need to read them another way.
+- On macOS, read file URLs on the main thread and resolve each with `filePathURL`. This gave the right paths from Finder as well as from private pasteboards. macOS never asked. This has not been tried where macOS restricts the clipboard, and the project owner has accepted that risk.
 - For M2 on macOS, TIFF has to be handled, by decoding it or by using the webview's PNG file. Neither has been tried.
 - On Windows, nothing is confirmed beyond the code compiling.
 
