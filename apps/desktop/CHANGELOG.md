@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.17.1](https://github.com/iphren/worship-q/compare/v2.17.0...v2.17.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **desktop:** let the Mac slideshow take keys before a click ([339d9fa](https://github.com/iphren/worship-q/commit/339d9facfbd3e3fcfe2dff825fa41f217cebc204))
+
 ## [2.17.0](https://github.com/iphren/worship-q/compare/v2.16.0...v2.17.0) (2026-11-30)
 
 
