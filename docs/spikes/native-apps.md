@@ -67,10 +67,12 @@ Reported on 30 November 2026, with the `m3-local-venue` branch at `c9c8095` (ver
 | 2. Reconnecting after restarts, and scanning again, no internet | Pass | |
 | 3. A workspace that has used the public server, no internet (Mac, iPad) | Pass, with **two problems** at first | Slide images reached the iPad, also after restarting, and listening with the iPad locked worked. Problems B and C below |
 | 4. A church workspace | Mac as Lead: **pass**. Windows PC as Lead: first **fail**, works when repeated | Problem D below. The check was started with the PC leading, not the Mac; the Mac then took over with no internet, and the iPhone's scan worked. With the Mac as Lead, control after the internet came back, with no new approval, was reported fine later |
-| 5. The Windows firewall | First **fail**; warning and button **pass** when repeated | Problem E below. At first the PC never showed the warning. With the fixes it shows, and its button and the administrator prompt work. Still open: why the iPhone could connect before **Yes**, so whether the warning can be wrong |
+| 5. The Windows firewall | First **fail**; warning and button **pass** when repeated | Problem E below. At first the PC never showed the warning. With the fixes it shows, and its button and the administrator prompt work. Not explained, and closed: why the iPhone could connect before **Yes**, so whether the warning can be wrong |
 | 6. The public server forgets the workspace (Mac, iPhone) | Pass | A public-mode test server on the Mac. With Worship Q closed, the test workspace's device was set to last seen 100 days ago, and the server's own sweep (90 days) forgot it. When Worship Q opened again, it joined again by itself. The server then had exactly one workspace, the new one. Scanning its new code opened the same entry on the iPhone, with no approval and no second entry. The server used plain `http://`, so a phone's connection through a server was not part of this check |
 
-Problems, as reported. Causes are added once found.
+Problems, as reported, with their causes where found.
+
+**Closed on 30 November 2026:** the owner decided that none of the remaining questions needs further investigation: D's cause, why the iPhone could connect before **Yes** (E), so whether the firewall warning can show when it is not needed, the listener's restart on Windows (E), and H. What is not explained or not reproduced is kept below in case it comes up again.
 
 - **A. A link scanned with the phone's camera does not open its workspace.** No internet, with another workspace open in the app: the camera's scan opened the app, but it stayed on the previous workspace and did not ask to join.
   - **Cause:** reproduced in the iOS 27.2 simulator when iOS has closed the app, so the link has to start it; links to a running app opened. With the scene lifecycle, such a link comes only in the first scene's connection options, which tao reads from 0.38 on, and Tauri 2 uses 0.37. That iOS had closed the app in the report is likely, not known.
@@ -112,7 +114,7 @@ Problems, as reported. Causes are added once found.
   - **Not reproduced, nothing changed.** The user does not consider it a big issue, as a restart fixes it.
   - **Tested:** joining the public server changes this computer's identifier, and `AudioShare` can keep the old one. With the shared `Listener` and the real `AudioShare`, and simulated connections, input and timers, a phone still played when it started listening after the change, was already listening, or asked while the offer was being prepared (its first request is lost, and it asks again). So this does not explain it.
   - **Found on the way, not fixed:** after the change, another computer is not told of the broadcast, as `publish` sends the old identifier again and `AudioHub` refuses it. It does not seem possible in the app today: a local workspace has one computer, and joining a church reloads the app.
-  - **Not tested:** a real offline scan and approval, the whole join, the phone's connection to the computer, and real audio connections. To compare on devices: a new workspace that has joined the public server before going offline, and one that has not.
+  - **Not tested:** a real offline scan and approval, the whole join, the phone's connection to the computer, and real audio connections. If it comes up again, compare on devices: a new workspace that has joined the public server before going offline, and one that has not.
 
 ## Findings for the real build
 
