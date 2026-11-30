@@ -7,7 +7,7 @@ An open box is a check with no result recorded here, even if someone has tried i
 
 ## The probe
 
-`apps/desktop/src/pasteSpike.ts` adds a green panel to the real app, and `src-tauri/src/paste_spike.rs` reads the clipboard. It records types, counts, sizes and timings, not clipboard text or pixels. Paths are hidden unless they contain `worship-q-paste-fixtures`. `paste-spike.conf.json` gives the probe its own app identifier and port, so it does not open the usual workspace or share its page storage.
+`apps/desktop/src/pasteSpike.ts` adds a green panel to the real app, and `src-tauri/src/paste_spike.rs` reads the clipboard. It records types, counts, sizes and timings, not clipboard text or pixels. For a paste in a field, it compares the field's text before and after, and records only whether it changed. Paths are hidden unless they contain `worship-q-paste-fixtures`. `paste-spike.conf.json` gives the probe its own app identifier and port, so it does not open the usual workspace or share its page storage.
 
 From the repository, make the files to copy, then start the probe. The first command prints their folder:
 
@@ -19,7 +19,7 @@ node apps/desktop/paste-spike-fixtures.mjs
 pnpm --filter @worship-q/desktop tauri dev --no-watch --config src-tauri/paste-spike.conf.json
 ```
 
-The panel names its log file, `paste-spike.log` in the probe's own data folder. Ordinary paste still works, so use the panel's text field, not a song's, for the text field case. On macOS, setting `VITE_PASTE_AUTO=1` makes the probe send itself a key event for Cmd+V and perform **Edit → Paste**. In that mode it makes no native clipboard read, stops the webview from inserting anything, and leaves clipboard types out of its results.
+The panel names its log file, `paste-spike.log` in the probe's own data folder. Version 3 of the probe adds **block file names**, on by default. It tries the new rule for C2: when a paste has `Files` but neither `text/plain` nor `text/html`, the page cancels it during the event, then the native read runs as before. Each `paste` line gives `filePaste` and `blocked`, and a paste in a field adds a `field` line with `textChanged`. Other pastes still go into the field, so use the panel's text field or a search field, not a song's. On macOS, setting `VITE_PASTE_AUTO=1` makes the probe send itself a key event for Cmd+V and perform **Edit → Paste**. In that mode it makes no native clipboard read, stops the webview from inserting anything, and leaves clipboard types out of its results.
 
 ## M0.1 — What paste gives
 
@@ -46,15 +46,18 @@ The tester was asked to use Cmd+V and **Edit → Paste** for the files, includin
 - [x] **Each of the 35 `paste` events had one native read**: 29 immediate and 6 delayed on purpose. All 35 were trusted, 28 with nothing on the page focused (`body`) and 7 in text fields. The first session has 2 pastes of one file, 6 of seven items, 2 of a screenshot, 2 of a browser image and one delayed paste of a file. The 6 match two pastes on each of three pages, but the log cannot confirm that.
 - [x] **The page got no `keydown` for any of the 35**, as in the automatic checks. The tester confirmed that the first paste used Cmd+V.
 - [x] **The first Cmd+V worked without a click inside the probe**, the tester reported. The probe had been open for over two hours, and the paste came 0.6 s after the app became active. The automatic problem, where `TaoView` had the keyboard, was not seen. This was one launch, and the probe did not record what had the keyboard, so M1's walkthrough must check the first paste soon after launch. Give the webview the keyboard when the window opens only if the problem is seen there. If so, check that this does not take the keyboard from another app or the slideshow.
-- [x] **A focused text field also gets the `paste` event**: 4 pastes in the panel's field and 3 in another `input`, with one native read each. A copied file does not make the webview skip the event, so C2's check for text fields is needed.
-- [x] **Pasting copied files in a text field or a search field types their names there**, the tester reported. This is ordinary paste, as C2 expects, so M1 must leave it alone: adding files as well would do two things for one paste. The code does not give the run sheet's or Library's search field the focus automatically, but a click or the search shortcut does. While one keeps the focus, paste types names and the check dialog does not open. M1's walkthrough should cover this, and the guide should say to click outside the field first.
+- [x] **A focused text field also gets the `paste` event**: 4 pastes in the panel's field and 3 in another `input`, with one native read each. A copied file does not make the webview skip the event, so one listener covers text fields too.
+- [x] **Pasting copied files in a text field or a search field types their names there**, the tester reported, unless something stops it. The project owner decided on 30 November 2026 that this should not happen: files pasted anywhere, text fields included, should be added to the run sheet or library after the check dialog. C2 now says so. Pastes with text still go into the field as usual.
+- [x] **The page can tell copied files from text in time**, in every paste by hand in versions 1 and 2. The page has to cancel the paste during the event, before the native read answers. Every Finder paste gave the page only `Files`, with no text type, even though the pasteboard also had plain text. This includes all 7 in text fields. The screenshot and the third image also gave only `Files`, so the rule cancels those too, which loses nothing in a plain text field. The browser image had HTML, so the rule leaves it alone. Running the rule on every type list in the log gave these results.
+- [ ] **Blocking the names, with version 3.** The log has several `start` lines for version 3. Only count what follows the one at 19:54:43 on 30 November 2026, or a later clean start: the live reload before it logged two starts, so its pastes could have been counted twice. Copy two test files and paste once in the panel's field and once in a search field, with **block file names** on. Each gives one `paste`, one `native` with both paths, and a `field` line with `textChanged` false. Then turn it off and paste in the panel's field again: `textChanged` should be true, which shows that the check can see a change. The automatic runs do not show this: they cancelled every paste, but did not check the field and did not use copied files.
+- [ ] **Text with other content, with version 3 and blocking on.** Copy plain text, then some cells from Excel, then text with a picture from Word or a similar app. Paste each in the panel's field. Each gives `filePaste` false and the text goes in. If a paste with text gives `filePaste` true, the rule has to change before M1.
 - [x] **No paste by hand had a button as its target.** The tester reported trying it, but the log does not record clicks. WebKit on macOS does not normally focus a button when it is clicked, which would leave the target as `body`. The automatic checks focused the button from code and got one event each time. Focusing it with the keyboard was not recorded.
 - [x] **Returning to the app, and closing another window.** The tester reported trying both and no failures. The Mac's log shows pastes 0.8 to 1.7 s after the app became active again, but not how it was activated. It also shows a second webview open for 8 s. It does not name it, but it fits the slideshow. A paste reached the main window while it was open, and another 1.7 s after it closed.
 - [x] **Reads can overlap and finish out of order.** A paste with the 6 s delay was followed 4 s later by one read immediately, so the second paste's read came first. The delay made this easy to cause, but it shows why M1.2 must ignore pastes while one is being read.
 
 ### Windows, by hand
 
-- [ ] Repeat all the macOS checks by hand, done or not, with Ctrl+V. Windows has no menu bar. Check whether Ctrl+V gives a `keydown`, a `paste`, or both, so one paste never starts two reads.
+- [ ] Repeat all the macOS checks by hand, done or not, with Ctrl+V. This includes the version 3 checks: record the types the page gets for files copied in Explorer, with blocking on and off. If it does not get `Files`, or gets a text type too, the rule has to change. Windows has no menu bar. Check whether Ctrl+V gives a `keydown`, a `paste`, or both, so one paste never starts two reads.
 
 ## M0.2 — File paths
 
@@ -85,7 +88,7 @@ Still open:
 - [ ] Repeat with a packaged, signed release build opened from Finder.
 - [ ] Try a Mac that reports 0 or 1 for a new app, if one can be found. Paste immediately with Cmd+V and **Edit → Paste** first. Leave the delayed read and the read without a paste until last, because a remembered answer would affect later results. If macOS asks, or the paths do not arrive, try reading while `paste:` is being handled, before the page is told. Record how to do that, or reconsider M1. If no such Mac is found, **this stays an accepted risk, not a pass**, and the project owner decides whether M1 can start.
 
-Whatever the result, M1 should not stay silent when `paste` reports files but the native read gives no paths. It should say that they could not be read, and suggest **Add media…**.
+Whatever the result, M1 should not stay silent when copied files cannot be read. It should say so, and suggest **Add media…**. **`Files` on the page with no native paths does not show this**: a screenshot gives the same, and in M1 a screenshot should do nothing. The native command has to tell a clipboard with no file entries from one whose file entries cannot be read, for example by checking its formats. If macOS denies access, the formats may be hidden too, so that case has to be tried where access is restricted.
 
 ### macOS, other files
 
@@ -142,7 +145,8 @@ Still open:
 
 - Listen for the webview's `paste` event, not the shortcut or the menu. On macOS, all 35 pastes by hand fit this, including the first Cmd+V. Windows still has to confirm it. `beforepaste` is not needed.
 - On macOS, the first Cmd+V by hand worked without a click, so giving the webview the keyboard when the window opens is not planned. M1's walkthrough checks the first paste soon after launch.
-- A paste in a text field also gives the event, and types the files' names there. C2 must check for a text field and leave the paste alone. Pastes can overlap, so M1.2 must ignore new ones during a read.
+- A paste in a text field also gives the event. C2 now opens the check dialog for copied files there too, and stops their names being typed. The decision is made during the event, from the page's types. Blocking the names by hand, Office content and Windows still have to be checked.
+- Pastes can overlap, so M1.2 must ignore new ones during a read.
 - On macOS, read file URLs on the main thread and resolve each with `filePathURL`. This gave the right paths from Finder as well as from private pasteboards. macOS never asked, but **this has not been tried where macOS restricts the clipboard**, so M1 may still need to read them another way.
 - For M2 on macOS, TIFF has to be handled, by decoding it or by using the webview's PNG file. Neither has been tried.
 - On Windows, nothing is confirmed beyond the code compiling.
