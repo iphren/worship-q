@@ -32,6 +32,7 @@ mod obs;
 mod output;
 #[cfg(desktop)]
 mod overlay;
+mod paste_spike;
 mod power;
 mod remote_list;
 mod web;
@@ -205,6 +206,9 @@ pub fn run() {
             output::monitor_audio_sink,
             #[cfg(desktop)]
             audio_output::default_audio_output,
+            paste_spike::spike_log,
+            paste_spike::spike_read_clipboard,
+            paste_spike::spike_paste,
             power::keep_display_awake,
             files::import_background,
             files::remove_background_file,

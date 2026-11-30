@@ -10,6 +10,7 @@ import { unlockAudioDeviceNames } from './app/audioDevices';
 import { MobileApp } from './mobile/MobileApp';
 import { OutputApp } from './output/OutputApp';
 import { IS_MOBILE } from './platform/mobile';
+import { startPasteSpike } from './pasteSpike';
 import './styles.css';
 
 startLanguage();
@@ -20,6 +21,7 @@ const isOutput = !IS_MOBILE && getCurrentWebviewWindow().label === OUTPUT_WINDOW
 if (!isOutput && !IS_MOBILE) {
   void unlockAudioDeviceNames();
   startAppMenu();
+  startPasteSpike();
 }
 
 /**

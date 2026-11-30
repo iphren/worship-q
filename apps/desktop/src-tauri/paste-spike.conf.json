@@ -1,0 +1,7 @@
+{
+  "identifier": "com.worship-q.paste-spike",
+  "build": {
+    "devUrl": "http://localhost:1422",
+    "beforeDevCommand": "pnpm dev --port 1422 --strictPort"
+  }
+}
