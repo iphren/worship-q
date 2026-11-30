@@ -23,7 +23,7 @@ const PROTOCOL_ANY: i32 = 256;
 /// What the decision needs of one firewall rule.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Rule {
-    /// The program it is for; none for a rule for every program.
+    /// The program it is for; none for a rule for every program, and for most Store apps'.
     pub application: Option<String>,
     pub inbound: bool,
     pub enabled: bool,
@@ -86,9 +86,12 @@ fn same_program(rule: &str, exe: &str, lookup: &dyn Fn(&str) -> Option<String>) 
     normal(&expand(rule, lookup)) == normal(exe)
 }
 
+fn every_port(ports: &str) -> bool {
+    matches!(ports.trim(), "" | "*")
+}
+
 fn covers_port(ports: &str, port: u16) -> bool {
-    let ports = ports.trim();
-    if ports.is_empty() || ports == "*" {
+    if every_port(ports) {
         return true;
     }
     ports.split(',').any(|part| {
@@ -104,6 +107,11 @@ fn covers_port(ports: &str, port: u16) -> bool {
 }
 
 /// Whether `rule` decides what happens to phones reaching `exe` on `port` over `profile`.
+///
+/// A rule with no program counts only when it names the port. Windows does not always give a
+/// Store app's package, so its rule can read as one for every program and port (M3.7, E). A
+/// real one of those is left out too: one that allows costs a warning its button clears, and
+/// one that blocks is missed.
 fn applies(
     rule: &Rule,
     exe: &str,
@@ -118,7 +126,7 @@ fn applies(
         && (rule.protocol == PROTOCOL_ANY || rule.protocol == PROTOCOL_TCP)
         && covers_port(&rule.local_ports, port)
         && match rule.application.as_deref().map(str::trim) {
-            None | Some("") => true,
+            None | Some("") => !every_port(&rule.local_ports),
             Some(program) => same_program(program, exe, lookup),
         }
 }
@@ -502,6 +510,27 @@ mod tests {
         );
         // Nor does one that blocks, beside a rule that allows this app.
         let rules = [store_app(false), prompted(true, ALL, PROTOCOL_ANY)];
+        assert_eq!(check(&rules, PROFILE_PRIVATE), Coverage::Allowed);
+    }
+
+    /// As read on a Windows 11 PC (M3.7, E): most Store apps' rules give no package, service,
+    /// program or port, so nothing read tells them from a rule for every program.
+    #[test]
+    fn a_rule_with_no_program_or_port_does_not_count() {
+        let unmarked = |allow| Rule {
+            application: None,
+            local_ports: String::new(),
+            ..prompted(allow, ALL, PROTOCOL_ANY)
+        };
+        let public_only = [
+            prompted(true, PROFILE_PUBLIC, 17),
+            prompted(true, PROFILE_PUBLIC, PROTOCOL_TCP),
+            unmarked(true),
+        ];
+        assert_eq!(check(&public_only, PROFILE_PRIVATE), Coverage::NotAllowed);
+        assert_eq!(check(&public_only, PROFILE_PUBLIC), Coverage::Allowed);
+        // Nor does one that blocks, beside a rule that allows this app.
+        let rules = [unmarked(false), prompted(true, ALL, PROTOCOL_ANY)];
         assert_eq!(check(&rules, PROFILE_PRIVATE), Coverage::Allowed);
     }
 
