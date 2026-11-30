@@ -17,6 +17,7 @@ import {
   isPresentingPreviousContent,
   relocatePresented,
   resolveStart,
+  resumePosition,
   songsInLiveState,
   touch,
   type CommandInput,
@@ -1901,10 +1902,6 @@ export class Session {
     mediaUrl: (fileName: string) => string,
     kind: OutputKind = 'slideshow',
   ): Promise<OutputFrame> {
-    const workspaceId = this.workspace_.id;
-    const settings = await this.store.getPresentationSettings(workspaceId);
-    const profile = await this.store.getOutputProfile(workspaceId, kind);
-    const fontFamily = await this.fontFamily(kind);
     const presented = this.isLive ? this.live_!.presented : null;
     let song = presented ? await this.store.getSong(presented.songId) : null;
     // While following, a presented song not synchronized here yet is drawn from the snapshot:
@@ -1928,6 +1925,73 @@ export class Session {
       song.background = carried.background;
       carriedPieces = carried.pieces;
     }
+    return this.drawFrame(mediaUrl, kind, {
+      presented,
+      song,
+      carriedPieces,
+      carriedPassage: carriedPieces !== null && carried?.kind === 'passage',
+      blank: this.isLive && this.live_!.blank,
+      clock: this.coordinatedVideo,
+    });
+  }
+
+  /**
+   * A slide of the live run sheet as the slideshow would show it, for the hover preview. Only
+   * reads: it neither presents the slide nor changes the live state, is never blank, and has
+   * no video clock (`videoClock` and `videoResumesAt` are for those). Null when the item is
+   * not in the live run sheet.
+   */
+  async previewFrame(
+    itemId: string,
+    pieceId: string,
+    mediaUrl: (fileName: string) => string,
+  ): Promise<OutputFrame | null> {
+    const entry = (await this.viewLive())?.entries.find((e) => e.item.id === itemId);
+    if (!entry) return null;
+    const stored = await this.store.getSong(entry.song.id);
+    // Not synchronized here yet: drawn from the snapshot, as when it is presented.
+    const carried = stored ? undefined : this.snapshot_?.items.find((i) => i.itemId === itemId);
+    return this.drawFrame(mediaUrl, 'slideshow', {
+      presented: { itemId, songId: entry.song.id, pieceId },
+      song: stored ?? entry.song,
+      carriedPieces: carried?.pieces ?? null,
+      carriedPassage: carried?.kind === 'passage',
+      blank: false,
+      clock: null,
+    });
+  }
+
+  /** The playback every screen follows while this item's video is presented, else null. */
+  videoClock(itemId: string): LiveState['video'] {
+    const clock = this.coordinatedVideo;
+    return clock?.itemId === itemId ? clock : null;
+  }
+
+  /** Where this item's video would start if it were presented now, in seconds. Only reads. */
+  videoResumesAt(itemId: string, durationSeconds: number): number {
+    const left = this.isLive ? (this.live_!.videoPositions[itemId] ?? 0) : 0;
+    return resumePosition(left, durationSeconds);
+  }
+
+  /** Draws a slide, the presented one or one to preview, with the output's look. */
+  private async drawFrame(
+    mediaUrl: (fileName: string) => string,
+    kind: OutputKind,
+    slide: {
+      presented: { itemId: string; songId: string; pieceId: string } | null;
+      song: Song | null;
+      /** The slides as the coordinator sent them, for a song not synchronized here yet. */
+      carriedPieces: SnapshotPiece[] | null;
+      carriedPassage: boolean;
+      blank: boolean;
+      clock: LiveState['video'];
+    },
+  ): Promise<OutputFrame> {
+    const { presented, song, carriedPieces, carriedPassage, clock } = slide;
+    const workspaceId = this.workspace_.id;
+    const settings = await this.store.getPresentationSettings(workspaceId);
+    const profile = await this.store.getOutputProfile(workspaceId, kind);
+    const fontFamily = await this.fontFamily(kind);
     // The presented song's own background, if it has one, replaces the slideshow's. Slides
     // are shown whole, on black where their shape differs from the screen's, and a website
     // is on black while it loads.
@@ -1936,7 +2000,6 @@ export class Session {
       : carriedPieces
         ? song.background
         : await this.store.getSongBackground(song);
-    const carriedPassage = carriedPieces !== null && carried?.kind === 'passage';
     const background =
       song?.deck || song?.website || song?.video
         ? { color: '#000000', assetId: null }
@@ -1952,7 +2015,7 @@ export class Session {
 
     const frame: OutputFrame = {
       layout: kind,
-      blank: this.isLive && this.live_!.blank,
+      blank: slide.blank,
       fontFamily,
       scale: profile.scale,
       // Subtitles keep source-line boundaries and are never wrapped.
@@ -1973,7 +2036,6 @@ export class Session {
       // Played by the slideshow window only, on black; a subtitle overlay shows nothing. The
       // live state's clock says where it is (U22).
       frame.pieceId = VIDEO_PIECE_ID;
-      const clock = this.coordinatedVideo;
       if (kind === 'slideshow' && clock && clock.itemId === presented.itemId) {
         frame.video = {
           url: mediaUrl(song.video.file),
@@ -2006,7 +2068,6 @@ export class Session {
       // YouTube video's player follows the live state's clock (YouTube control D2).
       if (presented.pieceId === WEBSITE_PIECE_ID) {
         if (kind === 'slideshow' && !frame.blank) {
-          const clock = this.coordinatedVideo;
           frame.website = { url: song.website.url };
           if (clock && clock.itemId === presented.itemId && youtubeVideo(song.website.url)) {
             frame.website.video = {

@@ -427,6 +427,7 @@ export {
   applyVideoCommand,
   END_SLACK_SECONDS,
   knowsLength,
+  resumePosition,
   videoAt,
   videoPosition,
   type VideoInfo,

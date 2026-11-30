@@ -1,9 +1,16 @@
 import { nextMeetingDate } from '@worship-q/calendar';
 import type { Presented, Song } from '@worship-q/protocol';
 import { SUBTITLE_BAR_FRACTION } from '@worship-q/renderer';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { deviceSettings } from '../app/deviceSettings';
 import { useCloud, useQuery, useSession, useUpdates } from '../app/context';
+import { HoverPreview } from '../components/HoverPreview';
 import { Icon } from '../components/Icon';
 import { ObsLiveMonitor, ObsSection } from '../components/Obs';
 import { OutputPanel, useOutputStatus } from '../components/OutputPanel';
@@ -112,6 +119,11 @@ function Live(props: { viewOnly?: boolean }) {
   // The item a run sheet click scrolled to; the count restarts the flash on a repeat click.
   const [flash, setFlash] = useState<{ itemId: string; count: number } | null>(null);
   const [activeInView, setActiveInView] = useState(true);
+  // The slide in the hover preview, or null while it is closed, as it is on opening the page.
+  const [previewed, setPreviewed] = useState<{ itemId: string; pieceId: string } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  // Where the pointer last was on the screen, to tell its moves from the page's.
+  const pointerRef = useRef('');
   // Kept on this computer, so a viewer reopens as it was left.
   const [simpleView, setSimpleView] = useState(() => deviceSettings.get().simpleView);
   // Set in Settings, which this page is reopened from.
@@ -140,6 +152,10 @@ function Live(props: { viewOnly?: boolean }) {
   const previous = session.presentingPreviousContent;
   const presented = previous ? null : (live?.presented ?? null);
   const entries = view && view.date === liveDate ? view.entries : [];
+  const previewEntry = entries.find((entry) => entry.item.id === previewed?.itemId);
+  const previewPiece = previewEntry?.pieces.find((piece) => piece.id === previewed?.pieceId);
+  // Closed once its slide is gone, rather than opening again if the slide comes back.
+  if (previewed && view && view.date === liveDate && !previewPiece) setPreviewed(null);
   // The video the control bar is for, when a video item is live (M6.4).
   const presentedVideoFile =
     entries.find((entry) => entry.item.id === session.video?.itemId)?.song.video?.file ?? null;
@@ -254,6 +270,24 @@ function Live(props: { viewOnly?: boolean }) {
     return () => row.removeEventListener('wheel', onWheel);
   }, [horizontal]);
 
+  /**
+   * Shows the slide under the pointer in the hover preview while that is open; off the
+   * slides, it keeps the last. Only a move of the pointer itself counts: webviews report one
+   * too when slides scroll under a still pointer, as they do when the keys or a phone move on.
+   */
+  function hover(event: ReactPointerEvent) {
+    const at = `${event.screenX},${event.screenY}`;
+    const moved = at !== pointerRef.current;
+    pointerRef.current = at;
+    if (!previewed || !moved || event.pointerType === 'touch') return;
+    const card = (event.target as Element).closest<HTMLElement>('[data-piece-id]');
+    const itemId = card?.closest<HTMLElement>('[data-item-id]')?.dataset.itemId;
+    const pieceId = card?.dataset.pieceId;
+    if (!itemId || !pieceId) return;
+    if (itemId === previewed.itemId && pieceId === previewed.pieceId) return;
+    setPreviewed({ itemId, pieceId });
+  }
+
   /** Brings the presented slide back into view, in the middle. */
   function locate() {
     const active = activeRef.current;
@@ -351,7 +385,11 @@ function Live(props: { viewOnly?: boolean }) {
         />
       )}
 
-      <div className="relative flex min-h-0 flex-1 gap-3 overflow-hidden p-4">
+      <div
+        ref={pageRef}
+        className={`relative flex min-h-0 flex-1 gap-3 overflow-hidden p-4 ${previewed ? 'hover-preview-open' : ''}`}
+        onPointerMove={hover}
+      >
         <aside className="panel flex w-80 shrink-0 flex-col p-3">
           {liveDate && <LiveDateSwitch liveDate={liveDate} viewOnly={viewOnly} />}
           <AudioPanel />
@@ -461,6 +499,7 @@ function Live(props: { viewOnly?: boolean }) {
                     follow();
                     void session.play(entry.item.id, pieceId);
                   }}
+                  onPreview={(pieceId) => setPreviewed({ itemId: entry.item.id, pieceId })}
                   onEdit={() => setEditingSong(entry.song)}
                   flash={flash?.itemId === entry.item.id ? flash.count : null}
                   onFlashEnd={() => setFlash(null)}
@@ -485,6 +524,15 @@ function Live(props: { viewOnly?: boolean }) {
           </div>
           {!viewOnly && <VideoControls file={presentedVideoFile} />}
         </div>
+
+        {previewEntry && previewPiece && (
+          <HoverPreview
+            entry={previewEntry}
+            piece={previewPiece}
+            area={pageRef}
+            onClose={() => setPreviewed(null)}
+          />
+        )}
       </div>
 
       {editingSong && <ItemEditDialog song={editingSong} onClose={() => setEditingSong(null)} />}

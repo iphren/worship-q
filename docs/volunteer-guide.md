@@ -53,6 +53,13 @@ Other dates are read-only until you choose **Edit** on them.
    through a video, as in video players) and ↓ and ↑ move between songs. It warns when the
    keys go against the layout: stacked songs go with swapped keys, and songs side by side
    with the usual ones.
+6. To read a slide before you show it, point at it and choose the magnifier in its corner.
+   A larger **Preview** opens, and then shows whichever slide you point at. It never
+   changes what is on screen; clicking a slide still shows it. Drag the preview to any corner
+   and choose its size, small, medium or large, beside **✕**; this computer remembers both.
+   Close it with **✕**. A video plays there without sound from where it was left, and the
+   preview never moves its place; a video that is on screen plays and pauses with the screen.
+   Websites and YouTube videos show only their address.
 
 ## 4. Fix a lyric during the service
 

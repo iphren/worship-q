@@ -56,6 +56,14 @@ const clamp = (seconds: number, duration: number) =>
   duration > 0 ? Math.min(Math.max(0, seconds), duration) : Math.max(0, seconds);
 
 /**
+ * Where a video item starts when it is presented: where it was left, or 0 when it was left
+ * at its end (U22). The hover preview starts there too.
+ */
+export function resumePosition(left: number, duration: number): number {
+  return atEnd(left, duration) ? 0 : clamp(left, duration);
+}
+
+/**
  * The video fields after a command changed what is presented or blank. `before` is the state
  * before the command, `after` the state with the command's other changes; `presentedVideo`
  * describes the presented item's video, when it has one.
@@ -93,7 +101,7 @@ export function followPresentation(
   if (itemId && presentedVideo) {
     const duration = presentedVideo.durationSeconds;
     const left = positions[itemId] ?? presentedVideo.startSeconds ?? 0;
-    const position = atEnd(left, duration) ? 0 : clamp(left, duration);
+    const position = resumePosition(left, duration);
     const play = presentedVideo.autoplay && !after.blank;
     video = {
       itemId,

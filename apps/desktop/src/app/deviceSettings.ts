@@ -5,6 +5,12 @@
  */
 
 import { parsePreference, type LanguagePreference } from '@worship-q/i18n/desktop';
+import {
+  PREVIEW_CORNERS,
+  PREVIEW_SIZES,
+  type PreviewCorner,
+  type PreviewSize,
+} from '../lib/hoverPreview';
 
 /** An audio device chosen on this computer, kept by its id and its name (U24). */
 export interface AudioDevice {
@@ -27,6 +33,10 @@ export interface DeviceSettings {
    * the page as before. A narrow window stacks them either way.
    */
   presentLayout: 'vertical' | 'horizontal';
+  /** The corner of the Present page the hover preview was last left in. */
+  previewCorner: PreviewCorner;
+  /** How big the hover preview is. */
+  previewSize: PreviewSize;
   /** Where video items' sound plays; null for the system default (U24). */
   audioOutput: AudioDevice | null;
   /** The source for live audio broadcast; null for the system default. */
@@ -43,6 +53,8 @@ const DEFAULTS: DeviceSettings = {
   simpleView: false,
   swapArrows: false,
   presentLayout: 'horizontal',
+  previewCorner: 'top-left',
+  previewSize: 'medium',
   audioOutput: null,
   audioInput: null,
   audioMonitor: null,
@@ -131,6 +143,11 @@ export function createDeviceSettings(storage: () => SettingsStorage | null) {
           swapArrows: parsed.swapArrows === true,
           // Saved before the setting existed, or anything unknown: the default.
           presentLayout: parsed.presentLayout === 'vertical' ? 'vertical' : 'horizontal',
+          previewCorner:
+            PREVIEW_CORNERS.find((corner) => corner === parsed.previewCorner) ??
+            DEFAULTS.previewCorner,
+          previewSize:
+            PREVIEW_SIZES.find((size) => size === parsed.previewSize) ?? DEFAULTS.previewSize,
           audioOutput: audioDevice(parsed.audioOutput),
           audioInput: audioDevice(parsed.audioInput),
           audioMonitor: audioDevice(parsed.audioMonitor),

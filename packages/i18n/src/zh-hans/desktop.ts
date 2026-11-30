@@ -183,6 +183,12 @@ export const desktop: Record<DesktopKey, string> = {
   'present.locate': '定位当前幻灯片',
   'present.noLyrics': '这首诗歌没有歌词。',
   'present.lastShown': '上次显示',
+  'present.hoverPreview': '预览',
+  'present.previewSlide': '预览这张幻灯片',
+  'present.previewSize': '预览大小',
+  'present.previewSmall': '小',
+  'present.previewMedium': '中',
+  'present.previewLarge': '大',
 
   'output.title': '投影屏幕',
   'output.windowTitle': 'Worship Q — 投影',
