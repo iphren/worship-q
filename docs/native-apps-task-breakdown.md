@@ -1,8 +1,8 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device; M4 is to be broken down next, and later milestones after it.
-**Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11).
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device. **M4 and M5** are broken down together (§5, 30 November 2026), with a device check at the end of each; nothing of them is built, and their decisions marked P wait for the owner. M6 and M7 are to be broken down after them.
+**Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11); §5 from version 2.17.1.
 
 ## 1. How to read this
 
@@ -164,3 +164,441 @@ Each task, or a few small ones together, is a pull request. The desktop and the 
 M3.1 → M3.2 → M3.3 and M3.6. M3.4 can start at once, beside them, as it is Windows and Rust only; M3.5 follows it. M3.7 last.
 
 Each task, or a few small ones together, is a pull request. The desktop, the phone page and the app keep working after every one.
+
+## 5. M4 and M5 — Operator features, pairing and coordinating (L, L)
+
+Broken down together on 30 November 2026, from the code at version 2.17.1 (protocol version 11), because both rest on one thing: the desktop's session, store and church connection running on the phone. They keep two "done when" checks, and the work is merged at each. Tasks up to the first check are `M4.n`; those after it are `M5.n`.
+
+**First check, M4 (from the plan):** a phone with no account creates a workspace, adds songs and presents while mirrored and on an external display; it also controls another workspace as a remote control, with separate permissions; a workspace made with no internet invites a phone on the venue Wi-Fi, which listens to its broadcast; an exported backup restores on a desktop. G17 closed; criteria 10, 23 and 33.
+
+**Second check, M5 (from the plan):** a phone added by scan requests full access, is approved in the admin app and gains the operator features without a new scan; a phone approved into a different workspace keeps both entries; a local workspace joins a church with **Keep both** only when allowed; a tablet paired the same way coordinates a service with a desktop in viewer mode and two phones on the venue Wi-Fi with no internet; when the tablet goes to the background, the desktop carries on; a broadcast from a paired phone, including a stretch offline, reaches the church server as a playable recording. Criteria 9 and 32 with a mobile coordinator; criterion 16 for a paired phone.
+
+**Moved from M5 to M4:** serving the venue network from the device, and showing an invitation and approving phones on it. The first check has a phone-made workspace inviting another phone, which needs both.
+
+### Where things stand
+
+1. **The app never opens a workspace of its own.** On iOS and Android `main.tsx` draws `MobileApp`, the list of remote-control entries. `boot()`, which opens the database and starts the session, the slideshow output, the church connection and the updater, is called only by the desktop's `App`.
+2. **The Rust core opens one workspace folder for the life of the process.** `setup` opens `AppData` on the registry's active folder, and adding or switching a workspace reopens the app (`dev_restart::reopen`), which a phone cannot do. With no folder yet, the registry makes one, so the app already holds an empty workspace that nothing shows.
+3. **Most of the core is already built for phones:** the database, files, backups (`export_backup`, `restore_backup`, `backup_before_join`), media and transfers, the keychain, the workspace registry, and the LAN's serving, connecting, advertising and browsing. Left out are `output.rs`, `obs.rs`, `audio_output.rs`, the updater, window places, and `overlay.rs`, which besides the OBS pages serves the localhost YouTube page and this device's video files.
+4. **The phone screens already read one interface.** `WorkspaceSource` is the part of `RemoteConnection` the screens use: the connection's state, a `RemoteView`, and `RemoteCommand`s. `buildRemoteView` in `packages/remote` makes that view from a session; it is what a coordinator sends its phones.
+5. **The desktop's pages read the session directly** (`useSession`, `useCloud`, `useApp`). Its window is never narrower than 760 points. Unchanged on an iPad mini they were usable ([spike](spikes/native-apps.md)), with white strips at the safe areas, controls under 44 points, and the hover preview.
+6. **Nothing presents on a phone.** `OutputController` calls the desktop's window commands, and `keep_display_awake` does nothing outside macOS and Windows. The spike's `output_mobile.rs`, scene accessory and patched `tao` are throwaway code. Presenter Mode, the external display and the website view passed on iPad; **on Android none of them was run**, in the emulator or on a device.
+7. **The font list is empty on iOS** (`fontdb` finds no system fonts there), so the font picker would be empty and the missing-character warning silent. Android was not run.
+8. **Website scale (N35) is not built**, on the desktop either.
+9. **Pairing, joining and synchronization are the desktop's** (`probe`, `startPairing`, `pollPairing`, `enroll` and `join` in `cloud.ts`, with the screens in `ChurchConnection.tsx`). The device token is kept in the keychain under the workspace's folder.
+10. **Devices say "computer" everywhere.** The capabilities have no `mobile` field, and the words for a lost coordinator, in the desktop and on phones, name "the presenting computer".
+11. **Waiting recordings are kept in IndexedDB.** `RecordQueue` writes through a `RecordStorage` interface whose only implementation is the web view's, with a 500 MB limit that iOS cannot measure (spike).
+12. **Nothing restarts the device's LAN server when the app returns to the screen.** The spike found the listening socket dead after a suspension, and the advertisement gone.
+
+### Decisions for M4 and M5 (proposed)
+
+Those marked **P** are proposed here and wait for the owner.
+
+| # | Decision |
+| --- | --- |
+| B1 | **P.** Opening or leaving an operator workspace loads the page again, as the desktop's viewer-mode switch does. The core first swaps the open folder (database, files, LAN identity), and the page reads at its start which workspace is open, if any. The desktop's application layer has no way to stop a session cleanly, and writing one across it is more work and more risk than a reload. The cost is a moment of blank screen, measured in M4.2. A remote-control entry opens with no reload, as now. |
+| B2 | **P.** One list, two stores. Operator workspaces are folders in the registry, as on the desktop; remote-control entries stay in the list file (A4). The home screen shows both, labelled **Remote control**, **Operator** or **On this device**. The app makes no workspace folder until **New local workspace** or a pairing asks for one. |
+| B3 | **P.** The live screen is the shared `PhoneApp` over an operator source, at every size (N19). The source makes its view with `buildRemoteView` from the device's own session and applies commands as the coordinator applies a phone's, through the coordinator when this device follows, with no invitation, approval or grant. The parts M2.18 left out for a remote control are added for an operator: Go live and ending, the date, new songs and media, pinned items, and the output. |
+| B4 | **P.** Calendar, Songs and Settings are the desktop's pages in the same `AppContext`, with a narrow layout added below 760 points. They are not written again in `packages/phone`. The desktop's layouts at its own sizes do not change, checked by its tests and a before-and-after look. |
+| B5 | **P.** Settings on a phone or tablet leave out OBS, the overlay page and output links for OBS, keyboard shortcuts, the workspace list (it is the home screen) and updates. They keep language, typography, backgrounds, live audio, the church connection, viewer mode, connected devices and backup. |
+| B6 | **P.** The mobile output answers the commands `OutputController` already calls. It reports two displays: **This device** (Presenter Mode) and the external display while one is connected. `OutputController` and the frames it sends do not change. |
+| B7 | **P.** The `tao` fix for naming a second screen is carried as a patch in the repository and reported upstream; the patch goes when a release has the fix. |
+| B8 | **P.** Android's output is spiked before it is sized (M4.14), in the emulator with a simulated second display. If Presenter Mode or the external display cannot be drawn there, N34 reopens N1 for Android before any other Android output work. iOS does not wait for it. |
+| B9 | **P.** Removing a local workspace from a phone offers **Export backup** first, then deletes it. The desktop's hidden copy in `removed-workspaces/` is not kept: nobody can reach that folder on a phone. |
+| B10 | **P, beyond the plan.** **Restore from backup** is offered on phones too. The core already has it, and without it a backup from a lost phone restores only on a computer. Say if it should wait. |
+| B11 | **P.** On phones and tablets waiting recordings are kept as files through the Rust core, behind the existing `RecordStorage` interface, with the same 500 MB limit counted from the files. The desktop keeps IndexedDB. |
+| B12 | **P.** On phones and tablets a recording ends when the app leaves the screen and a new one starts on return, so each file is whole and lines up with the clock (R5, R16). |
+| B13 | **P.** `mobile` in the capabilities is `'phone'` or `'tablet'`, from the platform (the iPad idiom; Android's smallest width of 600 dp or more), not from the window's size. |
+| B14 | **P.** **Request full access** makes the new folder and pairs from inside it (N26). The remote-control entry stays until the approval says which workspace it is (N27). If the request is refused, cancelled or expires, the folder is deleted and the entry is as it was. |
+| B15 | The app keeps both of a device's kinds of access apart as now: opening an operator workspace closes any remote-control connection, and the other way round (criterion 23). |
+| B16 | **P.** Leaving a workspace this device holds the presentation for asks first, whether by **Back**, a scan or an invitation link: leaving stops it for everyone following. |
+| B17 | **P.** The screen stays awake while this device holds a live presentation, not only in Presenter Mode: a tablet that coordinates for a projector computer shows controls, and must not lock itself. |
+| B18 | **P.** The backup saved before a local workspace joins a church (N23) is handed to the share sheet, for B9's reason. Joining carries on whether or not it is saved anywhere. |
+| B19 | **P.** The desktop's words about itself ("this computer") say "this phone" or "this tablet" on one, by B13. |
+| B20 | **P.** A `mobile` value this version does not know is read as absent, so a later kind of device never has its hello refused. |
+
+### The app's core
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M4.0 | **The Rust tests in CI.** CI runs `pnpm test` and compiles the core for iOS and Android, but never runs `cargo test`: the core's 62 tests run only on a developer's computer. A job runs them on macOS, which also has the Bonjour and Core Text calls iOS uses, and on Windows for the firewall rules. Before M4.1, which changes how every command finds its folder. | S | — |
+| M4.1 | **Opening a workspace folder in the running app (B1, B2).** On iOS and Android the core holds the open workspace as state it can swap: `open_workspace`, `close_workspace` and `new_workspace` change the database connection, the folder, the allowed asset folders and the LAN identity, and nothing is opened at launch. Every command that reads the open folder answers "no workspace" when there is none. The desktop opens its active folder at launch as now. Rust tests for the swap and for commands with nothing open. | M | M4.0 |
+| M4.2 | **The operator start-up (B1).** With a workspace open, the app runs `boot()` and the desktop's services in its own shell. What only a computer has is left out or stubbed: no updater, no app menu, no OBS (`obs` false in the capabilities), no overlay page; the output reports no display until M4.11. Leaving loads the page again with nothing open. The blank time is measured in a release build on the iPhone, and a splash added if it shows. Unit tests on what starts on each platform. | M | M4.1 |
+| M4.3 | **The list with operator workspaces (B2, B9, B15).** Both kinds on the home screen with their labels and whether each is presenting; **New local workspace**, which asks for a name; reopening the one last used, of either kind; removing a local workspace with the export offer. Tests for the merged list and what reopens. In English, Simplified and Traditional Chinese. | M | M4.1 |
+| M4.4 | **The operator source (B3).** A `WorkspaceSource` over the device's session: always connected, the view from `buildRemoteView`, commands as in B3, search, Bible, thumbnails and files from the device's own copy, OBS through the workspace's linked desktop, listening as on the desktop. The interface gains what an operator can do, and `PhoneApp` shows those parts only for a source that has them. Unit tests with a real session and a fake link, as coordinator and as follower. | L | M4.2 |
+| M4.5 | **The operator shell.** Present, Calendar, Songs and Settings: a bar along the bottom on a phone, the rail of M2.18 on a big screen, with the way back to the list, which asks first while this device holds the presentation (B16). The desktop's banners that apply (a lost coordinator, phone requests, phone edits) drawn within the safe areas. | M | M4.4 |
+
+### The operator's screens
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M4.6 | **Calendar and run sheets on a narrow screen (B4).** The calendar, other dates, Go live, the run sheet editor, and copying with Append and Replace. | M | M4.5 |
+| M4.7 | **Songs on a narrow screen (B4).** The library, the lyrics editor, backgrounds, Bible passages and websites. On a tablet the full editor works with a keyboard. | L | M4.5 |
+| M4.8 | **Adding media on the device.** Photos and videos from the photo library and files from the system's picker, copied into the workspace folder; slide decks sent to the server for conversion as on the desktop. HEIC photos, and what each picker hands over on iOS and Android, are checked on devices. | M | M4.7 |
+| M4.9 | **Settings on a phone or tablet (B5).** The reduced set, on a narrow screen. | M | M4.5 |
+| M4.10 | **Touch and words on the desktop's pages (B19).** Every control at least 44 points; nothing that needs a hover (the hover preview becomes a tap, or is left out); the pages drawn under the status bar and home indicator and padded by the safe areas. Measured upright and on its side, on a phone and a tablet. The words that name this computer name the phone or tablet, in three languages. | M | M4.6, M4.7, M4.9 |
+| M4.11 | **The font list.** On iOS the families and the missing characters both come from Core Text, behind `list_font_families` and `font_missing_chars`. macOS has the same calls, so the code is compiled and tested there, as `bonjour.rs` is. Android is run in the emulator and given its own call if `fontdb` finds nothing there. | S | M4.0, M4.2 |
+
+### Presenting
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M4.12 | **Presenter Mode on iPhone and iPad (B6).** The output window over the app on the device's own screen: clean slides that turn with the device (N16), swipes sent as Page Down and Page Up, a tap showing the controls for a few seconds. The window is hidden and shown, not closed. The screen stays awake while this device holds a live presentation (B17; `keep_display_awake` on iOS). | M | M4.2 |
+| M4.13 | **The external display on iPhone and iPad (B6, B7).** The slideshow scene by cable and by AirPlay: the scene declaration, the scene accessory where iOS has it, no safe-area insets on that display, the `tao` patch. The display picker lists it while connected, and the operator turns it on and off. A wired display on iOS 27 was not tested in M0 and is checked here. | M | M4.12 |
+| M4.14 | **Websites and YouTube in the mobile slideshow.** A native web view over the output for a presented website, in Presenter Mode and on the external display, taking no touches; the controls drawn above it; failed loads reported. The localhost page server for YouTube and this device's video files is built for phones, without the OBS pages. | M | M4.12 |
+| M4.15 | **Android's output (B8).** First the spike: Presenter Mode, a second display through `Presentation`, and a website in each, in the emulator. Then the same three tasks for Android, sized from what the spike finds. A cabled display waits for the test phone. | L | M4.12 |
+| M4.16 | **Website scale per device (N35).** The setting in the device's settings, the "− 100% +" control in the preview box while a website other than a YouTube video is presenting, in Chrome's steps, applied to the desktop's slideshow and to the mobile web view. The desktop's part needs nothing else here and can go first. Unit tests on the steps. | M | — (mobile: M4.14) |
+
+### The venue network, phones and audio
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M4.17 | **Serving the venue network from the device.** The device's `LanHost` and advertisement, as a desktop's. When the app returns to the screen it starts its LAN server again, advertises again and reconnects, from the app's lifecycle and not the page's. The local network prompt appears with its reason when first needed, and the app says so when it is refused (Android 17's `ACCESS_LOCAL_NETWORK` fails with no error otherwise). Rust tests where the logic is not a platform call. | M | M4.2 |
+| M4.18 | **Inviting and approving phones on the device.** The Remote control dialog on a phone: the QR code in the three shapes of M3.3, requests with their four-digit code, connected devices, and disconnecting one. | S | M4.17 |
+| M4.19 | **A local workspace and the public server.** Joining it, its relay, Bible, slide decks and live audio from a phone, as a desktop in local mode; HTTPS from Android to the real servers, which M0 did not test. Mostly checks, with what they find fixed. | S | M4.2 |
+| M4.20 | **Broadcasting from the device (N28).** The desktop's broadcast settings on a phone: the input picker with every input by name, the level meter, the built-in microphone warning, and the microphone prompt's own words about broadcasting, in three languages. It runs only on screen: when the system interrupts it, the status says so and listeners see it stop. | M | M4.9, M4.17 |
+| M4.21 | **Waiting for the device (N25).** While a local workspace's device is away, its remote controls, the phone page and the app, show "Waiting for [device] to come back" with the device's name from the last view, and reconnect by themselves. No **Carry on here** is offered. In three languages. | S | M4.17 |
+| M4.22 | **Backup (N24, B10).** **Export backup** writes the desktop's format and hands the file to the share sheet (iOS's activity view, Android's share intent); **Restore from backup** takes one from the system's picker. A test that a file exported by the mobile build's core restores through the desktop's. | S | M4.9 |
+
+### First check
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M4.23 | **M4's "done when" on devices**, recorded in the spike results, on an iPhone and an iPad with a Mac, an Apple TV and a wired display: a new local workspace with no account; songs added; presenting mirrored and on the external display, with a website and a YouTube item; a second workspace controlled as a remote control, each leaving the other; a workspace made with no internet inviting a phone on the venue Wi-Fi, which listens to its broadcast; the app left and reopened while phones wait; a backup exported and restored on a desktop. Android in the emulator, and on the phone when it arrives. | S | all M4 |
+
+### Pairing
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M5.1 | **Connect to a church from a local workspace (N23).** The desktop's flow on a phone: the address, the eight-character code with the admin link's QR code and a share button, or a connection code where the instance still uses them; the backup first, handed to the share sheet (B18); **Keep both** only when the administrator allowed it. The device token in the keychain under the workspace's folder. | M | M4.23 |
+| M5.2 | **Request full access (N26, N27, B14).** From a church's remote-control entry: the new folder, pairing from inside it with the entry's server, then synchronization. When the approved workspace is the entry's, the entry becomes **Operator** and its grant is ended; otherwise both stay. Not offered for a workspace on the public server. Unit tests on the three outcomes: the same workspace, a different one, and a request that ends without approval. | M | M5.1 |
+| M5.3 | **When operator access is removed (N20).** The workspace stays in the list with a note; its folder is kept until the entry is removed; a scan asks to control it again. Unit tests. | S | M5.2 |
+
+### Coordinating
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M5.4 | **Coordinating a church workspace from the device.** **Use this device** and **Carry on here**, the role badge, the live-state backup, grants made on the device reaching the server (D25), and the venue network served to desktops in viewer mode, other operators and phones. The logic is the desktop's; the task is its controls on a phone and what the checks find. | M | M5.1, M4.17 |
+| M5.5 | **The coordinator leaving the screen (N14).** The interface says a phone or tablet holds the presentation only while Worship Q is on screen. Away, the others say the presenting device is not responding and offer **Carry on here** (D18). On return the device restarts its server (M4.17), then follows whoever carried on (D14) or resumes when nobody did. Unit tests on the return with a fake link: carried on, not carried on, and with no internet. | M | M5.4 |
+| M5.6 | **"Presenting phone" and "presenting tablet" (B13).** The optional `mobile` field in the capabilities; the desktop, the phone page, the app and the admin app's Devices page use it in their words for the presenting device, and say "computer" without it. No protocol version change; a test that an older relay's stripping leaves "computer", and one for a value not known (B20). In three languages. | M | — |
+
+### Recording
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M5.7 | **Waiting recordings in files (B11).** A `RecordStorage` over the Rust core: chunks as files in the workspace's folder, read back in order after the app is killed, the limit counted from the files, the oldest dropped past it as now. Rust tests, and the queue's own tests run over it. | M | M4.2 |
+| M5.8 | **Recording a broadcast from the device (N28, B12).** When the church server takes recordings, the device records its capture track and uploads in chunks, as the desktop does (R3–R9). Leaving the screen ends the recording and returning starts a new one; chunks made offline go up when the server is back. The words under the broadcast switch say it is recorded (R6). Unit tests on the interruption. | M | M5.7, M4.20 |
+
+### Second check
+
+| Task | What | Size | Needs |
+| --- | --- | --- | --- |
+| M5.9 | **M5's "done when" on devices**, recorded in the spike results, with the first church's server, the admin app, a Mac in viewer mode, an iPad and two iPhones: full access requested from a scanned workspace and approved, with no new scan; an approval into a different workspace keeping both entries; a local workspace joining with and without **Keep both**; the iPad coordinating with no internet; the iPad sent to the background and the Mac carrying on, then the iPad returning; operator access removed in the admin app; a broadcast from a paired phone with a stretch offline, played back from the server. Once against a church server one release older, as store reviews delay app updates. Android in the emulator, and on the phone when it arrives. | S | all |
+
+### Order
+
+M4.0 → M4.1 → M4.2, then four lines side by side:
+
+- **Screens:** M4.3 beside M4.4 → M4.5 → M4.6, M4.7 and M4.9 in any order → M4.8, M4.10.
+- **Presenting:** M4.12 → M4.13 and M4.14; M4.15's spike can start as soon as M4.12 is understood, and its tasks follow the iOS ones.
+- **Venue network:** M4.17 → M4.18, M4.21; M4.19 beside them.
+- **On their own:** M4.11 (after M4.0), M4.22, and the desktop's part of M4.16, which can ship in a desktop release before any of this. M5.6 and M5.7 need nothing from the first check and can be done early.
+
+M4.20 needs the settings screen and the venue network. M4.23 closes the first check, and its branch is merged.
+
+Then M5.1 → M5.2 → M5.3, with M5.4 → M5.5 beside them, M5.8 once M5.7 is in, and M5.9 last.
+
+The work up to each check is one branch, merged when its check passes, as M2 and M3 were. The desktop and the phone page keep working throughout: the desktop's tests run on every change, and B4's before-and-after look is repeated at each check.
+
+### Risks
+
+- **Android's output is unproven** (B8). Everything else Android in these milestones follows iOS code paths that the emulator has run.
+- **The reload (B1)** is a visible pause on every move between the list and an operator workspace. If it is too long, the alternative is stopping and starting the session in place, which touches the whole application layer.
+- **The desktop's pages on a 390-point screen (B4).** The lyrics editor and the run sheet editor were designed for a wide window with a pointer, and M4.6, M4.7 and M4.10 may grow. A tablet is close to the desktop already.
+- **App Review** of the audio background mode and local network use is first met at M6; the first submission still goes in when M5 is stable.
+
+## 6. Unit tests for M4 and M5
+
+The aim is to catch a wrong rule in CI, not at a rehearsal. Every case in §6.1 to §6.17 is a unit test. What only a device can show is kept apart in §6.18, and is short.
+
+### How tests run here, and what that asks of the code
+
+- **The interface's tests run in Node, with no page** (`vitest`, `environment: 'node'`). No test draws a component, and none is planned. What a screen decides is tested only when it is a function outside the component, as `RunSheetEditor.test.ts`, `presentLayout.test.ts` and `monitors.test.ts` do now.
+- **The core's tests are `cargo test`,** which CI does not run until M4.0.
+- **So each task puts its decisions in a module with no Tauri, page or platform call,** and the platform code around it only carries them out. A task is not done until that module has its tests. The table names the module for each area; names marked *new* are proposals.
+
+| Area | Where the decisions live | Tested with |
+| --- | --- | --- |
+| The open workspace | `workspaces.rs`: the open folder as a state that takes a path, not an `AppHandle`. `mobile/startScreen.ts` (*new*): what the page shows at its start | `cargo test`; `vitest` |
+| The list | `mobile/workspaceList.ts` (*new*): merging, matching, the one last used, what a removal deletes. `mobile/leaving.ts` (*new*): when to ask (B16) | `vitest` |
+| The operator source | `mobile/operatorSource.ts` (*new*), over a real `Session` and a fake link, as `liveLink.test.ts` does | `vitest` |
+| The pages on a phone | `lib/screenLayout.ts` (*new*): narrow or desktop from a size. `mobile/operatorShell.ts` (*new*): the pages and Settings sections for a platform and role. `packages/i18n`: the word for this device | `vitest` |
+| Media | `app/mediaFiles.ts`: what to do with a picked file. `media.rs`: the copy | `vitest`; `cargo test` |
+| Fonts | `fonts.rs` through Core Text | `cargo test` on macOS |
+| Presenting | `lib/monitors.ts`: the display decision with the two mobile displays. `mobile/presenter.ts` (*new*): a touch to a key, the controls' timer, when the screen stays awake, and what happens to the website view between two frames | `vitest`, with a fake clock |
+| Website scale | `lib/websiteScale.ts` (*new*) | `vitest` |
+| The venue network | `mobile/returning.ts` (*new*): what runs, in order, when the app returns, over fake native calls. `lan.rs`: stopping and listening again, on loopback. `packages/phone/src/connection.ts`: the waiting state | `vitest`; `cargo test` |
+| Broadcasting | `packages/audio/src/input.ts`, told when the app is hidden | `vitest`, with its fake tracks |
+| Backup | `files.rs` | `cargo test` |
+| Pairing | `mobile/fullAccess.ts` (*new*): the request as a state machine over a fake church connection, folders, list and keychain, with the waiting request kept across a restart | `vitest` |
+| Coordinating | `app/liveLink.ts`, over fake transports and a fake clock | `vitest` |
+| "Presenting phone" | `packages/protocol`: the capability. `packages/i18n`: the word for a device | `vitest` |
+| Recording | `packages/audio`: one set of `RecordStorage` tests run over the web view's storage and over the files. `recorder.ts`. The core's file commands | `vitest`; `cargo test` |
+
+Each subsection below names the rules, then the cases.
+
+### 6.1 The open workspace (B1, B2; M4.1, M4.2)
+
+Tests: `workspaces.rs`, `db.rs`; `mobile/startScreen.test.ts`.
+
+Rules: at most one folder is open; a phone opens none at launch; no command reads or writes a folder other than the open one; the desktop is unchanged.
+
+- A phone's first launch makes no folder and no registry entry. The desktop's first launch still makes and opens one.
+- With nothing open, every command that reads the folder (database, backgrounds, media, backup, thumbnails, LAN identity) answers "no workspace"; none panics or opens one.
+- Open A and write; open B: B has none of A's rows, the asset scope allows B's backgrounds and videos and no longer A's, and the LAN serves with B's certificate. A's LAN connections are closed first.
+- A transfer running in A when B opens is cancelled, or finishes into A's folder. Nothing of it lands in B.
+- An identifier that is not in the registry, or not lowercase hex, is refused before it names a folder.
+- A folder whose database is from a newer version of the app: the message says so and the list is still reachable. On the desktop this is a dead end with a link; on a phone the other workspaces must stay usable.
+- A database that cannot be opened: nothing is left open, and the list shows why.
+- The page loads again from inside a workspace (joining a church, leaving one, viewer mode, a restore): the same workspace is open afterwards, not the list.
+- The app is killed with a workspace open: the next launch reopens it, from the list's own record of the one last used.
+- The empty folder the M2 build made at every launch (fact 2) is not listed, and is removed when it holds no workspace record.
+- On leaving: no heartbeat, no LAN server, no advertisement and no relay connection of that workspace is left running.
+
+### 6.2 The list (B2, B9, B15, B16; M4.3)
+
+Tests: `mobile/remoteList.test.ts`, `workspaceList.test.ts`, `leaving.test.ts`.
+
+Rules: one list of both kinds; a workspace is matched by server and identifier or by permanent identifier, never by name; one workspace is open at a time; removing forgets everything of it on this device.
+
+- A remote-control entry and an operator workspace of two different workspaces of one church both show, each with its own label. Two local workspaces with the same name both show.
+- The one last used is reopened whichever kind it is. When it was removed, the list shows.
+- A scanned invitation for a workspace this device is an operator of opens that workspace and sends no request (N13). The match uses the folder's server host and workspace identifier. The same identifier on another host is not a match.
+- A link or a scan arrives while another workspace is open: that one is left, then the invitation's is opened. While this device holds the presentation there, it asks first (B16), and **Stay** drops the link.
+- **New local workspace** with no network: the folder, the record and the permanent identifier are made, and it opens. An empty name is not accepted.
+- Removing a local workspace: the export is offered; declining it still removes after the confirmation; cancelling the confirmation removes nothing. The folder, the keychain entries and its waiting recordings go.
+- Removing a workspace with recordings not yet sent says so first (§6.16).
+- Removing a church's operator workspace deletes its device token from the keychain. The device stays on the admin app's Devices page until an administrator removes it.
+- The workspace that is open cannot be removed.
+- After leaving operator workspace A for remote-control entry B, a gesture reaches B only (criterion 23); and the other way round.
+
+### 6.3 The operator source (B3; M4.4)
+
+Tests: `mobile/operatorSource.test.ts`; `packages/phone/src/connection.test.ts` for the remote source, unchanged.
+
+Rules: an operator sees what a phone of the same coordinator would, and more; a command has the effect it has on the desktop; there is no approval; it works with no network.
+
+- The source's view equals `buildRemoteView` for the same session, and changes when the session does.
+- As coordinator, each `RemoteCommand` (next, previous, an item's slide, blank, a video's play, pause and seek, adding, removing and moving an item, a passage, a website) changes the session as a phone's would. The device's own edits raise no "edited from a phone" banner.
+- As follower, each command goes to the coordinator and is applied once. With the coordinator lost, the screen says so and offers **Carry on here**; a command is not dropped in silence.
+- Nothing live: the view says ended, and an operator has **Go live** where a remote control has nothing.
+- In viewer mode the live screen shows the presentation and has no controls (D16).
+- Thumbnails and files come from the device's own copy. A missing thumbnail is made from the slide image; a missing image shows the slide's text.
+- The library search works with no network. A new Bible passage with no server says it cannot be reached; passages already in run sheets present.
+- OBS shows only when a desktop of the workspace is linked to it, and its commands go through that desktop.
+- The device that broadcasts is not offered **Listen** to itself.
+- Over a remote source every operator-only part is hidden, and the phone page's existing tests pass unchanged.
+
+### 6.4 The desktop's pages on a phone (B4, B5, B19; M4.5–M4.10)
+
+Tests: `lib/screenLayout.test.ts`, `mobile/operatorShell.test.ts`, `components/RunSheetEditor.test.ts`, `packages/i18n/src/index.test.ts`.
+
+Rules: the desktop's layouts do not change; nothing a phone cannot do is offered; nothing is lost by leaving a page. How the pages look and feel under a finger is §6.18's.
+
+- The layout is narrow at 759 points wide and the desktop's at 760, and on the desktop it is the desktop's at every size its window can have.
+- An operator's pages are Present, Calendar, Songs and Settings; a viewer's are Present and Settings; a remote control's is Present.
+- The Settings sections for iOS and for Android have no OBS, overlay links, keyboard shortcuts, workspace list or updates; for macOS and Windows the list is exactly today's.
+- The capabilities a phone announces have `obs` false, so no device asks it to control OBS.
+- Moving a run sheet item up, down, to the top and to the end, and removing one, are functions the buttons call, with the edges covered: the first item up, the last down, the only item.
+- A song with unsaved changes: changing page, going back to the list and an arriving invitation each ask first; with no changes none asks.
+- The word for this device is "computer" on a desktop, "phone" or "tablet" by B13. No message shown on a phone names "this computer": a test reads every message the mobile build uses, in the three languages.
+
+### 6.5 Media on the device (M4.8)
+
+Tests: `app/mediaFiles.test.ts`, `uploads.test.ts`; `media.rs`. The pickers themselves are §6.18's.
+
+Rules: a picked file is copied into the workspace at once; the original is only read; a failure leaves nothing behind.
+
+- A photo from the library and a file from the system's picker are each copied, and present after the app restarts with the original deleted.
+- A cancelled picker adds nothing and shows no error.
+- Photo access refused or limited: the app says so and leads to the system's settings.
+- A HEIC photo is converted when it is added, so the workspace holds a JPEG; when it cannot be converted it is refused with the reason, not added as it is.
+- A video larger than the free space: the existing disk-full message, no partial copy, no item.
+- A type the app cannot present is refused with the existing message.
+- A slide deck in a local workspace with no internet: the existing message that conversion needs the server; nothing is queued in silence.
+
+### 6.6 Fonts (M4.11)
+
+Tests: `fonts.rs`, on macOS.
+
+- On iOS the list is not empty and has PingFang SC and TC. On Android the list is not empty (emulator).
+- A family with no Chinese glyphs reports the Chinese characters of a line as missing; PingFang reports none.
+- A workspace whose font this device lacks: the device reports it in `missingFonts`, draws with a fallback, and the coordinator's warning names the device.
+- A family asked for by a name in another language of the same font is found.
+
+### 6.7 Presenting (B6, B17; M4.12–M4.15)
+
+Tests: `lib/monitors.test.ts`, `mobile/presenter.test.ts`.
+
+Rules: the external display shows only the slideshow; a display coming or going never ends the live presentation; a touch never pauses or leaves a presented website or video; the screen does not sleep while this device holds the presentation.
+
+- With nothing connected the displays are **This device** only. A display reported by the core joins the list, and leaves it when it goes.
+- The external display is unplugged during a service: the live state is untouched, the device keeps its controls, and the slideshow returns to that display when it is back, without a tap.
+- In Presenter Mode a swipe sends Page Down or Page Up, never the arrow keys. A swipe at the last slide of the last item does nothing. A swipe shorter than the threshold, or more up than across, is a tap or nothing.
+- A tap shows the controls and they go after a few seconds. A tap over a website or a video does not pause it; a swipe over a website moves the slideshow.
+- Leaving Presenter Mode leaves the session on the same slide. Entering with nothing live gives the empty frame, not an error.
+- The screen stays awake while this device holds a live presentation, with or without Presenter Mode (B17), and the request is released on ending, on leaving the workspace and when the page loads again.
+- Between two frames the website view is shown, replaced, kept or removed: a slide after a website removes it; a second website replaces the first; the same website again is kept, not loaded again; a YouTube item after a slide or a website shows its page (the M0 failure on a wired display).
+- A failed load reported by the website view reaches the operator's screen, and the slideshow shows the empty slide.
+- Play, pause and seek from this device and from a remote control give followers the same clock as the desktop's, from the same code.
+- The page server binds to localhost only, and refuses a file name outside the workspace's videos and backgrounds.
+
+### 6.8 Website scale (N35; M4.16)
+
+Tests: `lib/websiteScale.test.ts`, `app/deviceSettings.test.ts`.
+
+- The steps are exactly 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500. **−** does nothing at 25 and **+** nothing at 500.
+- A stored value that is not a step goes to the nearest one. No stored value is 100.
+- The control shows only while a website other than a YouTube video is presenting.
+- A change applies to the presented website at once, and to the next one.
+- It is this device's: changing it on a phone changes nothing on the desktop, and it is the same in every workspace on the device and after a restart.
+
+### 6.9 The venue network from the device (N25; M4.17, M4.18, M4.21)
+
+Tests: `mobile/returning.test.ts`, `app/lan.test.ts`, `inviteLink.test.ts`; `lan.rs`; `packages/phone/src/connection.test.ts`; `packages/remote/src/index.test.ts`.
+
+Rules: no device without a valid credential reads or sends anything (criterion 32); the device serves only while on screen; returning needs no action from anyone.
+
+- The app returns: the server is stopped and started, then the advertisement, then the outgoing connections, in that order and once each, also when two return events arrive together. A failure of the first is shown and tried again, not swallowed (the M3 `relisten` finding).
+- In the core, a server stopped and started again on the same port accepts a connection, and its grants still stand.
+- The Wi-Fi network changed while it was away: the advertisement and the invitation carry the new address.
+- No Wi-Fi: the Remote control dialog says there is no venue network. A local workspace that is online still offers its relay link.
+- The core reports the local network permission refused: the status says so, and the session carries on alone. Reported granted later, serving starts without a restart.
+- A connection with no grant, an expired invitation, or a revoked grant is refused. A phone refuses a device whose fingerprint it does not trust.
+- The invitation's three shapes of M3.3 come from a phone as from a desktop.
+- A request shows its four-digit code; approving, denying and letting it expire each end it. A grant is still valid after the device restarts. Disconnecting a phone makes it scan again.
+- The device of a local workspace goes away: its remote controls show "Waiting for [device] to come back" after the usual silence, with the name from their last view, or without a name when they have none. No **Carry on here** shows. They reconnect when it returns.
+- The same phone on a church workspace shows the lost-coordinator words instead, never the waiting ones.
+- A remote control that comes through the public server's relay while the device is away gets the same waiting message.
+- A listener's sound stops when the broadcasting device goes away and says so, and starts again on return without a tap.
+
+### 6.10 A local workspace and the public server (M4.19)
+
+Tests: `app/publicServer.test.ts`, `localWorkspace.test.ts`.
+
+- A workspace made with no internet works, and joins the public server when the internet appears, without a restart.
+- After the public server forgets it, its permanent identifier, its grants and its phones' list entries are as before.
+- The public server unreachable: the notice appears, and presenting, the venue network and phones on it carry on.
+
+### 6.11 Broadcasting from the device (N28; M4.20)
+
+Tests: `packages/audio/src/input.test.ts`, `app/audioShare.test.ts`.
+
+Rules: it broadcasts only while the app is on screen; an interruption is always said; the input is the operator's choice.
+
+- The app is hidden: the status says interrupted and listeners see the broadcast stop. On return it resumes without a press.
+- While hidden, the input is not taken again: the desktop's retry of a muted input would ask a microphone the system will not give. On return it is taken once.
+- The chosen USB input is unplugged: the status says the input is gone. It does not move to the built-in microphone by itself.
+- The built-in microphone chosen shows the warning. A hub's silent audio device shows no level, so the operator can tell.
+- Microphone permission refused: the switch stays off, with the way to the system's settings.
+- Another device switches its broadcast on: this one goes off, as on the desktop (A3).
+- With no internet, a listener on the venue network hears it: the offer is made without waiting for the connection servers (the M3 finding).
+
+### 6.12 Backup (N24, B9, B10; M4.22)
+
+Tests: `files.rs`.
+
+- A file exported by the mobile build's core restores through the desktop's, and the desktop's on a phone: songs, run sheets, settings and backgrounds.
+- An export while presenting is a whole snapshot, and presenting carries on.
+- The share sheet cancelled: the temporary file is removed and nothing is said.
+- Too little space: the export fails with the reason and leaves no partial file.
+- A backup from a newer version is refused with the existing message; a damaged file is refused; either leaves the workspace as it was.
+- The file holds no device token. Restored on another device, the phone's old remote controls ask for approval again, as the new device's fingerprint is not one they trust (N22).
+- A workspace name with a slash or an emoji gives a file name the system accepts.
+
+### 6.13 Pairing (N20, N23, N26, N27, B14, B18; M5.1–M5.3)
+
+Tests: `mobile/fullAccess.test.ts`, `app/joinMethod.test.ts`, `credentials.test.ts`.
+
+Rules: only an administrator gives operator access; the device token is only in the keychain; nothing is merged unless the administrator allowed it; a request that ends without approval leaves the device as it was.
+
+- Approved into the entry's workspace: one entry, now **Operator**; its grant is revoked on the coordinator and deleted from the keychain; no second entry.
+- Approved into another workspace: a new **Operator** entry; the remote-control entry and its grant still work.
+- The same workspace identifier on another server host is another workspace.
+- Refused, expired after fifteen minutes, or cancelled: the new folder is deleted and the entry is unchanged.
+- The app is killed while waiting: on the next launch the request is still shown and polled. Killed between the approval and the token arriving: the next poll still gets the token (D29).
+- Approved while the app is in the background: it completes on return.
+- No internet at **Request full access**: it says the church server is needed, and makes no folder.
+- An instance on connection codes asks for a code. A workspace on the public server has no **Request full access**; nor has one this device is already an operator of.
+- The first synchronization is cut off: the workspace is listed as **Operator**, presents what it has, and carries on when next opened.
+- **Connect to a church** from a local workspace: the backup is made first and offered to the share sheet (B18), and joining carries on if the sheet is cancelled. **Keep both** shows only with `allowMerge`; the four cases of church empty or not, and merge allowed or not, read as on the desktop.
+- After it joins, its invitations carry no `l`, and a phone that controlled it as a local workspace must scan and be approved again.
+- An administrator removes the device: at its next connection the entry gets its note, the operator features go, and the folder is kept. Changes not yet sent are never sent. A scan then asks to control it, and the list never shows two entries for it. Whether the folder's unsent changes are offered as a backup then is settled in M5.3.
+- The keychain refuses the token, or its entry is gone: as on the desktop (`credentials.ts`), the workspace keeps its content and asks to be paired again.
+- The folders and the list are there but the keychain is empty, as on a phone set up from another phone's backup: each operator workspace asks to pair again and each remote-control entry asks for approval again; nothing is lost, and nothing is sent without a credential.
+
+### 6.14 Coordinating and the background (N14, B17; M5.4, M5.5)
+
+Tests: `app/liveLink.test.ts`.
+
+Rules: one device holds the presentation (criterion 9); the one that carried on keeps it (D14); a returning device never puts its old state over a newer one.
+
+- Away 20 seconds and nobody carried on: the device returns still holding the presentation, followers and phones reconnect, and the slide is unchanged.
+- Away, a desktop carried on and moved three slides: the device returns as a follower on the desktop's slide, with the "another device carried on" notice.
+- The same with no internet, where no server decides: both devices end on the desktop's state by the same rule, whichever hears the other first.
+- Away with only phones connected: the phones say the presenting device is not responding and wait; a remote control is never offered **Carry on here**.
+- Away for less than the silence time (Control Centre, a notification, a glance at the app switcher): no banner anywhere and no change of role.
+- The device does not lock itself while it holds a live presentation and shows only controls (B17).
+- A desktop's **Use this device** while the tablet is on screen: the tablet follows, as a desktop would.
+- The system ends the app while it is away: the next launch reopens the workspace as a follower, or resumes if nobody carried on.
+- A grant approved on the tablet with no internet reaches the church server when it is back (D25).
+- A phone in viewer mode never holds the presentation.
+
+### 6.15 "Presenting phone" (B13, B20; M5.6)
+
+Tests: `packages/protocol/src/index.test.ts`, `packages/relay`'s tests, `packages/i18n/src/index.test.ts`.
+
+- No `mobile` field reads as a computer; `phone` and `tablet` give their words in the lost-coordinator banner, the role badge, the phone page and app, and the admin app's Devices page.
+- A value not known is read as absent, and the hello is accepted (B20).
+- Through a relay that strips the field every device says "computer", and nothing else changes. A desktop from before the field ignores it.
+- The kind comes from what the platform reports, never from the window's size: the iPad idiom is `tablet`; on Android a smallest width of 600 dp is `tablet` and 599 is `phone`.
+- Each new message exists in English, Simplified and Traditional Chinese.
+
+### 6.16 Recording from the device (N28, B11, B12; M5.7, M5.8)
+
+Tests: `packages/audio/src/recorder.test.ts`, the shared `RecordStorage` tests, `app/audioRecord.test.ts`; the core's file commands.
+
+Rules: every recording the server gets is whole and playable; waiting chunks survive the app being killed; a workspace's recordings go only to its own server.
+
+- Chunks written, the app killed, the app reopened: every chunk reads back in order at full size.
+- Killed in the middle of writing a chunk: that chunk is dropped, the ones before it are whole, and the recording completes with them.
+- Past 500 MB the oldest recording is dropped, and the amount is counted from the files after a restart too.
+- Too little free space to write a chunk: the status says recordings are not being kept; the broadcast carries on.
+- The app hidden for 50 seconds during a broadcast: two recordings, each playable, each as long as its time on screen, with no silent join inside either, and the presentation log lines up with both (R5, R16).
+- A mute shorter than the input's grace does not split the recording.
+- A stretch offline: chunks wait, then go up in order; a gap the server reports is sent again; a recording the server refuses for good is dropped (as `audioRecord.ts` does now).
+- Workspace A's waiting chunks are never sent to workspace B's server after switching; they go when A is next opened. Removing A with chunks waiting says so first.
+- A local workspace, or a church server that takes no recordings: nothing is recorded, and the words under the switch do not say it is.
+- The recording is opened with the type the web view reports, MP4 with AAC or WebM with Opus, and the server's check accepts both; a type it does not know is refused before any chunk is queued.
+- The desktop's queue stays in IndexedDB, with its recordings from before the change still sent.
+
+### 6.17 Versions (M4.2, M5.9)
+
+Tests: `app/serverInfo.test.ts`, `packages/protocol/src/index.test.ts`, `packages/store`'s migration tests.
+
+- The app steps down to a church server one protocol version older and still pairs, synchronizes and presents (`negotiateProtocol`).
+- A workspace not opened since before an app update migrates when it is opened, not at launch; the others are untouched until then.
+- A phone on a newer version and a desktop on the last release in one workspace: each follows the other, and the desktop says "computer".
+
+### 6.18 What only a device can show
+
+These are not unit tests. They are checked at M4.23 and M5.9, and again in the M7 walkthrough. Each is here because it depends on the system, not on a rule of ours; when one fails, the fix should come with a unit test for whatever rule it uncovers.
+
+- **Touch and layout:** every control at least 44 points; nothing needing a hover; the field being edited and **Save** in view with the keyboard up; no dialog wider than a 360-point screen in any language; the desktop's window looking as before (before-and-after pictures).
+- **Pickers and permissions:** the photo and file pickers on iOS and Android; a photo still in iCloud; each permission prompt, refused and granted.
+- **Presenting:** AirPlay stopped and started, another app opened, the device locked; a call, Control Centre or a notification over Presenter Mode; the iPhone's silent switch and a presented video; a 4:3 projector and a 16:9 TV; a wired display on iOS 27.
+- **The network:** a phone joined to the presenting phone's personal hotspot; HTTPS from Android to the public server and a church server.
+- **Audio:** a phone call during a broadcast; a presented video's sound not picked up twice by the broadcast; what iOS and Android record being accepted by the server and played in the admin app.
+- **The background:** how long each system takes to suspend the app; the coordinating iPad locked with AirPlay on, and what followers and the TV then show.
+- **Start-up:** the blank time when a workspace opens (B1).
+

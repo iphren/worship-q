@@ -2,7 +2,7 @@
 
 **Drafted:** 22 November 2026
 **Updated:** 23 November 2026 (local workspaces, N22–N25; plan review: one release, pairing in place of promotion, phone broadcasting, offline invitations, N26–N34)
-**Status:** Plan agreed with the project owner; nothing is built. Tasks are to be broken down milestone by milestone, starting with the M0 spike. N1 is confirmed or reopened by M0 (N34).
+**Status:** Plan agreed with the project owner. M0 to M3 are done for Apple devices and Windows, with Android's device checks waiting for a phone; M4 and M5 are broken down together and not yet built; M6 and M7 follow. See the [task breakdown](native-apps-task-breakdown.md). N1 was confirmed by M0 (N34).
 **Source:** the [native apps discovery](native-apps-discovery.md) of 22 November 2026 and the owner's answers recorded there and here. Where the two differ, this plan is the later decision. The [spec](worship-q-requirements-and-architecture.md) §2 (application distribution, QR entry points), §3 (local-only mode), §4 (devices and roles), §10 (connectivity), §12 (phone-to-TV), §16 (native mobile) and acceptance criteria 5, 9, 10, 11, 16, 23, 24, 32 and 33; the [phase 3 plan](phase-3-plan.md) §7 "Phase 4 — Phones"; the code at version 2.14.0 (protocol version 11).
 
 ## 1. Where the implementation stands
@@ -234,6 +234,8 @@ Results: [the native apps spike](spikes/native-apps.md).
 **Done when:** M2's checks pass against a computer with no church server, a computer with no internet invites a phone with the app, and after the public server forgets the workspace, a scan reopens the same list entry with no new approval. A Windows computer first allowed on a Public network, then moved to a Private one, shows the warning, and after the button a phone connects to it.
 
 ### M4 — Operator features, local workspace (L)
+
+M4 and M5 are [broken down together](native-apps-task-breakdown.md#5-m4-and-m5--operator-features-pairing-and-coordinating-l-l) (30 November 2026), each keeping its "done when" as a device check. Serving the venue network and approving phones from the device move from M5 to M4, whose check needs them.
 
 - The operator implementation of the workspace source over the desktop's session and store.
 - The operator parts of the screens: calendar, run sheets, songs, settings.
