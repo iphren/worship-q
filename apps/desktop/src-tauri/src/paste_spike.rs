@@ -60,6 +60,78 @@ pub fn spike_log(app: AppHandle, window: WebviewWindow, line: String) -> Result<
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Windows: which window is in front and what has the keyboard, for the restore check. Asks
+/// Windows itself: with a child webview, Tauri's `is_focused` is a saved state, and was
+/// false just after restoring.
+#[cfg(target_os = "windows")]
+fn keyboard(window: &WebviewWindow) -> (bool, String) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+        GUITHREADINFO,
+    };
+    let Ok(main) = window.hwnd() else {
+        return (false, "no window".into());
+    };
+    unsafe {
+        let main = windows::Win32::Foundation::HWND(main.0 as _);
+        let front = GetForegroundWindow() == main;
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        let thread = GetWindowThreadProcessId(main, None);
+        let focus = match GetGUIThreadInfo(thread, &mut info) {
+            Err(error) => format!("unknown: {error}"),
+            Ok(()) if info.hwndFocus.is_invalid() => "nothing in the app's own thread".into(),
+            Ok(()) if info.hwndFocus == main => "the main window itself".into(),
+            Ok(()) => {
+                let mut name = [0u16; 128];
+                let length = GetClassNameW(info.hwndFocus, &mut name).max(0) as usize;
+                String::from_utf16_lossy(&name[..length])
+            }
+        };
+        (front, focus)
+    }
+}
+
+/// Windows: gives the page the keyboard again shortly after its window is restored from
+/// being minimized, if the window is in front. Tests one explanation for a paste that did
+/// nothing after restoring from the taskbar. `PASTE_SPIKE_RESTORE=0` only reports.
+#[cfg(target_os = "windows")]
+pub fn focus_after_restore(window: &WebviewWindow) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    let fix = std::env::var("PASTE_SPIKE_RESTORE").as_deref() != Ok("0");
+    let minimized = AtomicBool::new(false);
+    let main = window.clone();
+    window.on_window_event(move |event| {
+        let tauri::WindowEvent::Resized(size) = event else {
+            return;
+        };
+        if size.width == 0 || size.height == 0 {
+            minimized.store(true, Ordering::Relaxed);
+            return;
+        }
+        if !minimized.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        eprintln!("PASTE SPIKE: restored, at once {:?}", keyboard(&main));
+        let main = main.clone();
+        // The window may not be in front yet when it is resized.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let before = keyboard(&main);
+            let result = (fix && before.0).then(|| main.as_ref().set_focus());
+            std::thread::sleep(Duration::from_millis(300));
+            eprintln!(
+                "PASTE SPIKE: 300 ms {before:?}, Tauri says {:?}, set_focus {result:?}, then {:?}",
+                main.is_focused(),
+                keyboard(&main)
+            );
+        });
+    });
+}
+
 /// On the main thread (Tauri runs a plain command there): AppKit on macOS.
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -283,13 +355,13 @@ mod mac {
 }
 
 #[cfg(target_os = "windows")]
-mod win {
+pub(crate) mod win {
     use super::{png_size, shown, Report};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardFormatNameW,
-        GetClipboardSequenceNumber, OpenClipboard,
+        GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
     };
     use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
@@ -353,7 +425,11 @@ mod win {
             }
             report.formats.push(format!("{format} {name}"));
         }
-        if let Ok(handle) = unsafe { GetClipboardData(CF_HDROP) } {
+        let files = unsafe { GetClipboardData(CF_HDROP) };
+        if let (Err(error), Ok(())) = (&files, unsafe { IsClipboardFormatAvailable(CF_HDROP) }) {
+            report.error = Some(format!("files are listed but cannot be read: {error}"));
+        }
+        if let Ok(handle) = files {
             let drop = HDROP(handle.0);
             let count = unsafe { DragQueryFileW(drop, u32::MAX, None) };
             for index in 0..count {

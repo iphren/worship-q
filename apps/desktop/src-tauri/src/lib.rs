@@ -33,6 +33,8 @@ mod output;
 #[cfg(desktop)]
 mod overlay;
 mod paste_spike;
+#[cfg(all(test, target_os = "windows"))]
+mod paste_spike_win_tests;
 mod power;
 mod remote_list;
 mod web;
@@ -99,6 +101,8 @@ pub fn run() {
                 if std::env::var("PASTE_SPIKE_FOCUS").as_deref() != Ok("0") {
                     let _ = window.as_ref().set_focus();
                 }
+                #[cfg(target_os = "windows")]
+                paste_spike::focus_after_restore(&window);
             }
             let root = app.path().app_data_dir()?;
             app.manage(instances::Instances::start(app.handle().clone(), &root));
