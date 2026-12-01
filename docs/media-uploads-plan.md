@@ -76,7 +76,7 @@ The two U30 questions of 18 November 2026 were settled the same day: a kept vide
 
 ### TODO: pasting files and images
 
-Not started or scheduled; requested on 30 November 2026. Files copied in Finder or Explorer can be pasted into a run sheet or the library, after a dialog shows what will be added. Screenshots and copied images follow as a second step. Decisions and tasks are in the [Pasting Media Task Breakdown](media-paste-task-breakdown.md).
+Requested on 30 November 2026. The M0 spike is done for files, but not for images, and M1 has not started. Files copied in Finder or Explorer can be pasted into a run sheet or the library, after a dialog shows what will be added. Screenshots and copied images follow as a second step. Decisions and tasks are in the [Pasting Media Task Breakdown](media-paste-task-breakdown.md).
 
 ### TODO: captions for video items
 
