@@ -22,6 +22,9 @@ mod files;
 mod firewall;
 mod fonts;
 mod instances;
+// Its decision runs on Windows only; it is tested everywhere.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod keyboard;
 mod keychain;
 mod lan;
 mod launch_link;
@@ -97,6 +100,10 @@ pub fn run() {
                 // the webview, not the window, does not bring the app to the front.
                 #[cfg(target_os = "macos")]
                 let _ = window.as_ref().set_focus();
+                // On Windows its window can be given the keyboard instead, as when it is restored
+                // from minimized, and passes it on.
+                #[cfg(target_os = "windows")]
+                keyboard::pass_to_page(&window);
             }
             let root = app.path().app_data_dir()?;
             app.manage(instances::Instances::start(app.handle().clone(), &root));

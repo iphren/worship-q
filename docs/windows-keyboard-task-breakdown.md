@@ -1,7 +1,7 @@
 # Worship Q — Windows Keyboard Task Breakdown
 
 **Drafted:** 1 December 2026  
-**Status:** Not started. On 1 December 2026 the project owner decided that this is fixed on its own, before the pasting media work begins, and that it is built without another spike. They agreed the other decisions (K2–K8) the same day. None of it has been built or tried: K3 and K5 each rest on something M1.3 has to confirm.  
+**Status:** M1.1 and M1.2 built and squashed into one commit for `main`, 1 December 2026. M1.3 passed by hand. M1.4 passed by hand, with no change to the slideshow. M2 has not started, and no macOS build or CI run has been done. See the [acceptance record](acceptance/windows-keyboard.md). On 1 December 2026 the project owner decided that this is fixed on its own, before the pasting media work begins, and that it is built without another spike. They agreed the other decisions (K2–K8) the same day.  
 **Source:** the pasting media spike's notes (`docs/spikes/media-paste.md` on the `media-paste-spike` branch, M0.1, "Windows, by hand"), the [Pasting Media Task Breakdown](media-paste-task-breakdown.md), and the code at version 2.17.1. There is no separate plan; the decisions are in §3.
 
 ## 1. How to read this
