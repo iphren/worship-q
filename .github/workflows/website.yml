@@ -42,7 +42,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # Always main, never the release's tag: releases are drafted and published by hand
+      # later, and building the tag would take back any site change made since. The
+      # version and installer links come from the latest release either way.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
