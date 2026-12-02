@@ -35,6 +35,7 @@ export const words: Words = {
     '/obs/': 'OBS 和直播',
     '/phone-remote/': '手机遥控',
     '/several-computers/': '多台电脑',
+    '/ai-assistants/': 'AI 助手',
   },
   more: '详情',
   notFound: {
@@ -99,6 +100,11 @@ const FEATURES: Feature[] = [
     text: '同一工作区的电脑会同步显示当前幻灯片。主控电脑出现故障时，另一台可以接手，从原来的位置继续。',
   },
   {
+    title: '用 ChatGPT 或 Claude 更新流程表',
+    page: '/ai-assistants/',
+    text: '把聊天群里发来的本周诗歌贴给你自己的 AI 助手。它会找到每首诗歌，补上资源库中没有的，再放进流程表，教会的每台电脑都会同步更新。',
+  },
+  {
     title: '远程收听现场音频',
     text: '把调音台的声音传送到其他电脑或手机，让不在会场内的同工也能跟上聚会进度，及时切换幻灯片。',
   },
@@ -125,6 +131,7 @@ export const content: SiteContent = {
     '为 OBS 提供歌词字幕，并控制场景、直播和录制',
     '用手机遥控幻灯片和流程表',
     '多台电脑同步投影，支持故障后接管',
+    '通过 ChatGPT、Claude 或其他 MCP 客户端更新流程表和诗歌',
     '将调音台的现场音频传送到其他电脑和手机',
     '单机离线可用，无需注册账号',
   ],
@@ -233,6 +240,11 @@ export const pages: Record<string, PageText> = {
   '/several-computers/': {
     title: '多台电脑同步投影 — Worship Q',
     description: '多台电脑同步显示当前幻灯片。主控电脑出现故障时，其他电脑可以接手，继续投影。',
+  },
+  '/ai-assistants/': {
+    title: '用 ChatGPT 或 Claude 更新流程表 — Worship Q',
+    description:
+      '把本周诗歌贴给 ChatGPT 或 Claude，它会在教会服务器上填好流程表：找到诗歌、添加新歌，并放到正确的日期。',
   },
   '/compare/': {
     title: 'Worship Q 与其他教会投影软件对比 — Worship Q',

@@ -81,6 +81,13 @@ export const PAGES: PageSpec[] = [
     source: { page: 'several-computers.md' },
   },
   {
+    path: '/ai-assistants/',
+    title: 'Update run sheets from ChatGPT or Claude — Worship Q',
+    description:
+      "Paste the week's songs into ChatGPT or Claude and it fills in the run sheet on your church's server: finds the songs, adds new ones and puts them on the right date.",
+    source: { page: 'ai-assistants.md' },
+  },
+  {
     path: '/compare/',
     title: 'Worship Q compared with ProPresenter, EasyWorship, OpenLP, FreeShow and Proclaim',
     description:

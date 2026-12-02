@@ -53,6 +53,11 @@ export const FEATURES: Feature[] = [
     text: 'Every connected computer shows the same slide. If the presenting one fails, another carries on from the same slide.',
   },
   {
+    title: 'Run sheets from ChatGPT or Claude',
+    page: '/ai-assistants/',
+    text: "Paste the week's songs from a chat message into your own AI assistant. It finds each song, adds the missing ones and puts them on the run sheet, on every computer at church.",
+  },
+  {
     title: 'Live audio',
     text: 'Send the sound from the mixing desk to other computers and phones, so someone outside the room can switch slides in time.',
   },
@@ -83,6 +88,7 @@ export const FEATURE_LIST = [
   'Subtitle overlay for OBS and control of OBS scenes, streaming and recording',
   'Control from a phone',
   'Several computers sharing one presentation, with failover',
+  'Run sheets and songs updated from ChatGPT, Claude or another MCP client',
   'Live audio from the mixing desk to other computers and phones',
   'Works offline with no account',
 ];

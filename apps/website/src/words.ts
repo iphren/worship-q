@@ -73,6 +73,7 @@ export const WORDS: Record<SiteLocale, Words> = {
       '/obs/': 'OBS and live streams',
       '/phone-remote/': 'Phone remote',
       '/several-computers/': 'Several computers',
+      '/ai-assistants/': 'AI assistants',
     },
     more: 'More',
     notFound: {

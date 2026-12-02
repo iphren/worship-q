@@ -89,6 +89,7 @@ export const FEATURE_PAGES = [
   '/obs/',
   '/phone-remote/',
   '/several-computers/',
+  '/ai-assistants/',
 ];
 
 /** The site's footer, in a language. */
