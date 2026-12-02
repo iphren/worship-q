@@ -67,6 +67,13 @@ export const PAGES: PageSpec[] = [
     source: { page: 'obs.md' },
   },
   {
+    path: '/youtube/',
+    title: 'YouTube videos and websites on the projector — Worship Q',
+    description:
+      'Paste a YouTube link into the run sheet and the video fills the screen. Play, pause and turn captions on from the computer or a phone.',
+    source: { page: 'youtube.md' },
+  },
+  {
     path: '/phone-remote/',
     title: 'Control the slides from a phone — Worship Q',
     description:

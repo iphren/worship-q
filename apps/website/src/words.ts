@@ -71,6 +71,7 @@ export const WORDS: Record<SiteLocale, Words> = {
       '/bible/': 'Bible passages',
       '/multilingual-lyrics/': 'Lyrics in several languages',
       '/obs/': 'OBS and live streams',
+      '/youtube/': 'YouTube and websites',
       '/phone-remote/': 'Phone remote',
       '/several-computers/': 'Several computers',
       '/ai-assistants/': 'AI assistants',

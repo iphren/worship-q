@@ -38,6 +38,11 @@ export const FEATURES: Feature[] = [
     text: 'PowerPoint, Keynote and PDF decks become slides beside the songs. Videos play from the computer, so nothing streams during the service.',
   },
   {
+    title: 'YouTube videos and websites',
+    page: '/youtube/',
+    text: 'Paste a YouTube link and the video fills the screen, with no YouTube page around it. Play, pause and turn captions on from the computer or a phone.',
+  },
+  {
     title: 'Projector and live stream together',
     page: '/obs/',
     text: 'A full-screen slideshow with image or video backgrounds, and a subtitle overlay for OBS. Switch OBS scenes and start the stream from Worship Q.',
@@ -84,6 +89,8 @@ export const FEATURE_LIST = [
   'Bible passages in up to two versions side by side',
   'Run sheets planned on a calendar',
   'PowerPoint, Keynote, PDF, photo and video slides',
+  'YouTube videos full screen, with captions, controlled from the computer or a phone',
+  'Websites on the projector',
   'Image or video backgrounds',
   'Subtitle overlay for OBS and control of OBS scenes, streaming and recording',
   'Control from a phone',

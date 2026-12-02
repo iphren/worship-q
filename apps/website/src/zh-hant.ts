@@ -34,6 +34,7 @@ export const words: Words = {
     '/obs/': 'OBS 和直播',
     '/phone-remote/': '手機遙控',
     '/several-computers/': '多台電腦',
+    '/youtube/': 'YouTube 和網站',
     '/ai-assistants/': 'AI 助手',
   },
   more: '詳情',
@@ -84,6 +85,11 @@ const FEATURES: Feature[] = [
     text: '將 PowerPoint、Keynote 和 PDF 轉成投影片，再把照片、影片和詩歌一同加入流程表。影片從電腦本機播放，聚會時不必線上播放。',
   },
   {
+    title: 'YouTube 影片和網站',
+    page: '/youtube/',
+    text: '貼上 YouTube 連結，影片就會佔滿畫面，周圍不會出現 YouTube 網頁。可以在電腦或手機上播放、暫停和開啟字幕。',
+  },
+  {
     title: '兼顧現場投影與直播',
     page: '/obs/',
     text: '投影支援全螢幕顯示，並可使用圖片或影片背景；直播則可透過 OBS 疊加歌詞字幕。也能直接在 Worship Q 中切換 OBS 場景、開始直播。',
@@ -126,6 +132,8 @@ export const content: SiteContent = {
     '最多並排顯示兩個譯本的聖經經文',
     '透過日曆安排每次聚會的流程表',
     '支援 PowerPoint、Keynote、PDF、照片與影片',
+    '全螢幕投影 YouTube 影片，可開關字幕，並用電腦或手機控制',
+    '在投影上顯示網站',
     '支援圖片或影片作為投影背景',
     '為 OBS 提供歌詞字幕，並控制場景、直播與錄製',
     '使用手機遙控投影片與流程表',
@@ -235,6 +243,11 @@ export const pages: Record<string, PageText> = {
   '/phone-remote/': {
     title: '使用手機遙控投影 — Worship Q',
     description: '掃描 QR 碼並獲得批准後，即可透過手機切換投影片、調整流程表或新增經文。',
+  },
+  '/youtube/': {
+    title: '投影 YouTube 影片和網站 — Worship Q',
+    description:
+      '把 YouTube 連結貼進流程表，影片就會佔滿畫面。可以在電腦或手機上播放、暫停和開啟字幕。',
   },
   '/several-computers/': {
     title: '多台電腦同步投影 — Worship Q',

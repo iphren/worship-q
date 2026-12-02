@@ -87,6 +87,7 @@ export const FEATURE_PAGES = [
   '/bible/',
   '/multilingual-lyrics/',
   '/obs/',
+  '/youtube/',
   '/phone-remote/',
   '/several-computers/',
   '/ai-assistants/',

@@ -33,6 +33,7 @@ export const words: Words = {
     '/bible/': '经文',
     '/multilingual-lyrics/': '多语言歌词',
     '/obs/': 'OBS 和直播',
+    '/youtube/': 'YouTube 和网站',
     '/phone-remote/': '手机遥控',
     '/several-computers/': '多台电脑',
     '/ai-assistants/': 'AI 助手',
@@ -85,6 +86,11 @@ const FEATURES: Feature[] = [
     text: '把 PowerPoint、Keynote 和 PDF 转成幻灯片，连同照片、视频和诗歌一起加入流程表。视频从电脑本地播放，聚会时无需在线播放。',
   },
   {
+    title: 'YouTube 视频和网站',
+    page: '/youtube/',
+    text: '贴上 YouTube 链接，视频就会占满画面，周围不会出现 YouTube 网页。可以在电脑或手机上播放、暂停和打开字幕。',
+  },
+  {
     title: '兼顾现场投影与直播',
     page: '/obs/',
     text: '投影支持全屏显示，并可使用图片或视频背景；直播则可通过 OBS 叠加歌词字幕。还可以在 Worship Q 中切换 OBS 场景、开始直播。',
@@ -127,6 +133,8 @@ export const content: SiteContent = {
     '最多并排显示两个译本的圣经经文',
     '通过日历安排每次聚会的流程表',
     '支持 PowerPoint、Keynote、PDF、照片和视频',
+    '全屏投影 YouTube 视频，可开关字幕，并用电脑或手机控制',
+    '在投影上显示网站',
     '支持图片或视频作为投影背景',
     '为 OBS 提供歌词字幕，并控制场景、直播和录制',
     '用手机遥控幻灯片和流程表',
@@ -236,6 +244,11 @@ export const pages: Record<string, PageText> = {
   '/phone-remote/': {
     title: '用手机遥控投影 — Worship Q',
     description: '扫描二维码并获得批准后，即可通过手机切换幻灯片、调整流程表或添加经文。',
+  },
+  '/youtube/': {
+    title: '投影 YouTube 视频和网站 — Worship Q',
+    description:
+      '把 YouTube 链接贴进流程表，视频就会占满画面。可以在电脑或手机上播放、暂停和打开字幕。',
   },
   '/several-computers/': {
     title: '多台电脑同步投影 — Worship Q',
