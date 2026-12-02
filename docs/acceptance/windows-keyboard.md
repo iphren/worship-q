@@ -1,6 +1,6 @@
 # Windows Keyboard — Acceptance record
 
-**Date:** 1 December 2026; M2 not started  
+**Date:** 1 December 2026 for M1; M2 and the release on 2 December 2026  
 **Source:** [Windows Keyboard Task Breakdown](../windows-keyboard-task-breakdown.md).
 
 Results by hand are the tester's reports for a development build of the fix, before its commits
@@ -13,12 +13,12 @@ log lines were not kept here. The PC used for the automated checks has Windows 1
 | Task | Status | Evidence |
 | --- | --- | --- |
 | M1.1 decision | Done | `keyboard.rs` test `passes_only_when_in_front_not_minimized_and_held_by_the_window`: all 12 combinations |
-| M1.2 watch, switch and log | Built; not checked on a Mac | `cargo test` on Windows: 71 pass, and only `dev_restart::tests::the_supervisor_follows_the_file_the_app_leaves` fails, as it did before this change. Clippy and formatting pass. Clippy also passes without `debug_assertions`, so without the switch and log. No macOS build or CI run yet |
+| M1.2 watch, switch and log | Done | `cargo test` on Windows: 71 pass, and only `dev_restart::tests::the_supervisor_follows_the_file_the_app_leaves` fails, as it did before this change. Clippy and formatting pass. Clippy also passes without `debug_assertions`, so without the switch and log. On a Mac, at `ce64208` on 2 December 2026: formatting, `cargo check` and 75 tests pass, including the new one; Clippy passes for the app's code. Clippy with `--all-targets` fails only on test-only code in `bonjour.rs`, which this change did not touch, and CI does not run Clippy. CI passed on `ce64208` |
 | M1.3 off and on | Done | Table below |
 | M1.4 slideshow | Done; no change to `output.rs` (K6) | Table below |
-| M2.1 walkthrough | To do | Needs a packaged build, beside 2.17.1 |
-| M2.2 Mac | To do | |
-| M2.3 release | To do | |
+| M2.1 walkthrough | Done | The project owner reported on 2 December 2026 that it passed, in the packaged 2.17.2 draft, before publishing. Which cases were tried, and beside which installed version, was not recorded case by case |
+| M2.2 Mac | Done | The project owner reported on 2 December 2026 that the Mac checks passed in 2.17.2 before publishing. An automatic check on `ce64208` the same day, from a development build with temporary code that was not kept, also found the main page with the keyboard about 8 s after launch. With a slideshow covering the screen and selected without a click, Space reached its page and was passed on. The main window kept the keyboard while the slideshow changed kind, showed and removed a website, and closed. The windowed case was only partial, as the app was not active then. The new code does not run on macOS |
+| M2.3 release | Done | 2.17.2 was published on 2 December 2026, with its Mac and Windows builds and the Release workflow's `check` passing. The pasting media breakdown and the spike notes were updated to match |
 
 ## By hand, development build (M1.3, M1.4)
 
