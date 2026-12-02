@@ -161,6 +161,18 @@ export const native = {
     }
   },
   removeConverted: (path: string) => invoke<void>('remove_converted', { path }),
+  /**
+   * The paths of copied files, read after a paste in the main window (pasting media M1.1,
+   * `src-tauri/src/clipboard.rs`). Never an empty answer for a clipboard that could not be
+   * read: it fails with a `ClipboardError` code instead.
+   */
+  clipboardFiles: async () => {
+    try {
+      return await invoke<CopiedFiles>('clipboard_files');
+    } catch (error) {
+      throw new Error(String(error), { cause: error });
+    }
+  },
   /** Applies an audio output to the slideshow window through its own script call (U24). */
   outputAudioSink: (sinkId: string) => invoke<void>('output_audio_sink', { sinkId }),
   /** Moves **Listen**'s element in the main window to the Monitor device (A11, L6). */
@@ -283,6 +295,20 @@ function onTransfer(
     if (event.payload.id === id) report(event.payload.sent, event.payload.total);
   });
 }
+
+/** Copied files, in the clipboard's order, and how many file entries had no path. */
+export interface CopiedFiles {
+  paths: string[];
+  withoutPath: number;
+}
+
+/**
+ * Why `clipboardFiles` failed: not the main window; not this system; macOS denies the app the
+ * clipboard; files are there but none has a path; another program kept the clipboard open;
+ * an earlier read has not finished; or the read took too long (Windows).
+ */
+export type ClipboardError =
+  'not-main' | 'unsupported' | 'blocked' | 'unreadable' | 'locked' | 'busy' | 'timed-out';
 
 /** The native OBS link's status (`src-tauri/src/obs.rs`). */
 export interface ObsLinkStatus {

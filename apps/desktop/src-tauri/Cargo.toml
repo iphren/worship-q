@@ -59,8 +59,8 @@ tauri-plugin-updater = "2"
 
 # Windows: whether the firewall lets phones reach the venue network, and allowing it with
 # one administrator prompt (native apps M3.4), the default audio output's name
-# (audio_output.rs), and what has the keyboard (keyboard.rs). Already in the build through
-# Tauri, at the same version.
+# (audio_output.rs), what has the keyboard (keyboard.rs), and the paths of copied files
+# (clipboard.rs). Already in the build through Tauri, at the same version.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Devices_FunctionDiscovery",
@@ -69,6 +69,7 @@ windows = { version = "0.62", features = [
   "Win32_NetworkManagement_WindowsFirewall",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
   "Win32_System_Ole",
   "Win32_System_Threading",
   "Win32_System_Variant",
@@ -100,6 +101,10 @@ libc = "0.2"
 # The device's name from UIKit (device_name.rs), and the launch link (launch_link.rs).
 objc2 = "0.6"
 objc2-foundation = "0.3"
+
+# clipboard.rs's tests make `CF_HDROP` blocks in memory, never on the clipboard.
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_System_Memory"] }
 
 # bonjour.rs's tests run on macOS, which has the same calls.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
