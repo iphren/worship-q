@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.17.2](https://github.com/iphren/worship-q/compare/v2.17.1...v2.17.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **desktop:** pass the keyboard from the main window to its page on Windows ([ce64208](https://github.com/iphren/worship-q/commit/ce64208029c28c24bf5e67027db30126860fee83))
+
 ## [2.17.1](https://github.com/iphren/worship-q/compare/v2.17.0...v2.17.1) (2026-11-30)
 
 
