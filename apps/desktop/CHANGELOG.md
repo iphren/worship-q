@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.0](https://github.com/iphren/worship-q/compare/v2.17.2...v2.18.0) (2026-12-03)
+
+
+### Features
+
+* **desktop:** read the paths of copied files from the clipboard ([#67](https://github.com/iphren/worship-q/issues/67)) ([cbca5a6](https://github.com/iphren/worship-q/commit/cbca5a6d43cef137b52fe59ded01f4f302b07b5c))
+
 ## [2.17.2](https://github.com/iphren/worship-q/compare/v2.17.1...v2.17.2) (2026-12-02)
 
 
