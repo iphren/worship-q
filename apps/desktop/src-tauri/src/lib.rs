@@ -15,6 +15,9 @@ mod bonjour;
 mod cloud;
 mod db;
 mod dev_restart;
+// Its one-read limit runs on Windows only; it is tested everywhere.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod clipboard;
 mod device_name;
 mod files;
 // Its decision runs on Windows only; it is tested everywhere.
@@ -127,6 +130,9 @@ pub fn run() {
             app.manage(lan::Lan::new(app.handle().clone()));
             app.manage(media::Transfers::default());
             app.manage(power::Power::new());
+            // One clipboard read at a time, kept here so a reload of the page cannot start another.
+            #[cfg(target_os = "windows")]
+            app.manage(clipboard::OneRead::default());
             Ok(())
         })
         // The app's own pages may list audio devices (U24): WebView2 would otherwise show its
@@ -253,6 +259,7 @@ pub fn run() {
             keychain::keychain_delete,
             firewall::firewall_status,
             firewall::firewall_allow,
+            clipboard::clipboard_files,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,
