@@ -632,6 +632,19 @@ export const desktop = {
 
   'settings.sampleLine1': 'Amazing grace, how sweet the sound',
   'settings.sampleLine2': 'That saved a wretch like me',
+  // Pasting copied files (media paste plan)
+  'paste.titleRunSheet': 'Add to the run sheet for {date}',
+  'paste.titleLibrary': 'Add to the library',
+  'paste.checking': 'Checking the copied files…',
+  'paste.failed': 'The copied files could not be checked: {message}',
+  'paste.nothingToAdd': 'None of these files can be added.',
+  'paste.unreadable.one':
+    '{count} copied file could not be read, so it is not listed. Use Add media to choose it.',
+  'paste.unreadable.other':
+    '{count} copied files could not be read, so they are not listed. Use Add media to choose them.',
+  'paste.add.one': 'Add {count} file',
+  'paste.add.other': 'Add {count} files',
+  'paste.addNone': 'Add files',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': 'slide deck',

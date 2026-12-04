@@ -98,6 +98,8 @@ Throwaway code on a branch that is not merged, tried on real Macs and Windows PC
 - **M1.1's open items:** a drive without short names, and several reads at once during a stuck one.
 - Every later task's Windows parts, as each one says.
 
+**M1.4, 4 December 2026.** Built on the `media-paste-m1-4` branch, which starts from `media-paste-m1-3`, not yet merged, and not yet opened by any page. It uses `Dialog` directly rather than changing `ConfirmDialog`. The unit tests cover the counts, the button's label and whether **Add** is enabled. Its manual checks, such as focus, screen readers and the narrowest window, wait for M1.6, when a paste can open it.
+
 ### M2 — Screenshots and copied images (M)
 
 Starts only after M1 is accepted and M0.3 has chosen the image formats.

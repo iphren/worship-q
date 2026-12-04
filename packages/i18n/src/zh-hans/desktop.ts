@@ -589,6 +589,17 @@ export const desktop: Record<DesktopKey, string> = {
 
   'settings.sampleLine1': '耶和华是我的牧者',
   'settings.sampleLine2': '我必不至缺乏',
+  // 粘贴复制的文件
+  'paste.titleRunSheet': '添加到 {date} 的流程表',
+  'paste.titleLibrary': '添加到资源库',
+  'paste.checking': '正在检查复制的文件…',
+  'paste.failed': '无法检查复制的文件：{message}',
+  'paste.nothingToAdd': '这些文件都无法添加。',
+  'paste.unreadable.one': '有 {count} 个复制的文件无法读取，未列出。请用“添加媒体”选择。',
+  'paste.unreadable.other': '有 {count} 个复制的文件无法读取，未列出。请用“添加媒体”选择。',
+  'paste.add.one': '添加 {count} 个文件',
+  'paste.add.other': '添加 {count} 个文件',
+  'paste.addNone': '添加文件',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': '幻灯片',
