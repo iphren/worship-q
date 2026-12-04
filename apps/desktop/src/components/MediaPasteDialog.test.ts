@@ -55,4 +55,20 @@ describe('pasteDialogView', () => {
     const failed = pasteDialogView(RUN_SHEET, { kind: 'failed', message: 'No server' });
     expect(failed).toMatchObject({ canAdd: false, notes: ['No server'] });
   });
+
+  it('shows why Add queued nothing, disabling it while the destination refuses', () => {
+    const r = review([ok('a.mp4')]);
+    const refusedView = pasteDialogView(RUN_SHEET, {
+      kind: 'ready',
+      review: r,
+      note: 'read-only',
+      refused: true,
+    });
+    expect(refusedView).toMatchObject({ canAdd: false, notes: ['read-only'] });
+    const changed = pasteDialogView(RUN_SHEET, { kind: 'ready', review: r, note: 'changed' });
+    expect(changed).toMatchObject({ canAdd: true, notes: ['changed'] });
+    expect(pasteDialogView(RUN_SHEET, { kind: 'ready', review: r, adding: true }).canAdd).toBe(
+      false,
+    );
+  });
 });

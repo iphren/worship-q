@@ -2,7 +2,15 @@ import { t } from '@worship-q/i18n/desktop';
 import { describe, expect, it } from 'vitest';
 import type { PastedFile } from '../platform/native';
 import type { MediaOffer } from './media';
-import { addable, prepareReview, reviewFile } from './mediaReview';
+import {
+  addable,
+  addOnce,
+  addPasted,
+  prepareReview,
+  reviewFile,
+  type Review,
+  type ReviewFile,
+} from './mediaReview';
 import { queueProblem, type QueueChecks } from './uploads';
 
 const MB = 1024 * 1024;
@@ -161,5 +169,107 @@ describe('prepareReview', () => {
       t('media.notReadable'),
       t('media.notReadable'),
     ]);
+  });
+});
+
+describe('addPasted', () => {
+  const row = (path: string, problem: string | null = null): ReviewFile => ({
+    path,
+    name: path.slice(3),
+    kind: 'video',
+    bytes: MB,
+    problem,
+  });
+  const listed: Review = {
+    files: [row('/a/1.mp4'), row('/a/x.txt', 'no'), row('/a/2.mp4')],
+    unreadable: 0,
+  };
+
+  function deps(
+    options: {
+      problems?: (string | null)[];
+      recheck?: (paths: readonly string[]) => ReviewFile[];
+    } = {},
+  ) {
+    const problems = [...(options.problems ?? [])];
+    const queued: string[][] = [];
+    const rechecked: string[][] = [];
+    return {
+      queued,
+      rechecked,
+      deps: {
+        destinationProblem: () => (problems.length > 0 ? problems.shift()! : null),
+        recheck: async (paths: readonly string[]) => {
+          rechecked.push([...paths]);
+          return options.recheck ? options.recheck(paths) : paths.map((path) => row(path));
+        },
+        queue: (paths: readonly string[]) => queued.push([...paths]),
+      },
+    };
+  }
+
+  it('checks the files that could be added again, then queues them in order', async () => {
+    const d = deps();
+    expect(await addPasted(listed, d.deps)).toEqual({ kind: 'queued', count: 2 });
+    expect(d.rechecked).toEqual([['/a/1.mp4', '/a/2.mp4']]);
+    expect(d.queued).toEqual([['/a/1.mp4', '/a/2.mp4']]);
+  });
+
+  it('queues nothing when the destination can no longer take files', async () => {
+    const d = deps({ problems: ['read-only'] });
+    expect(await addPasted(listed, d.deps)).toEqual({ kind: 'refused', reason: 'read-only' });
+    expect(d.rechecked).toEqual([]);
+    expect(d.queued).toEqual([]);
+  });
+
+  it('checks the destination again after the server answers, before queueing', async () => {
+    // Editing turned off, or the live date changed, while the server was asked.
+    const d = deps({ problems: [null, 'read-only'] });
+    expect(await addPasted(listed, d.deps)).toEqual({ kind: 'refused', reason: 'read-only' });
+    expect(d.rechecked).toHaveLength(1);
+    expect(d.queued).toEqual([]);
+  });
+
+  it('updates the list and waits when a file can no longer be added', async () => {
+    // A lowered limit, or a file removed before Add.
+    const d = deps({
+      recheck: (paths) => paths.map((path) => row(path, path === '/a/2.mp4' ? 'gone' : null)),
+    });
+    const outcome = await addPasted(listed, d.deps);
+    expect(outcome.kind).toBe('changed');
+    if (outcome.kind !== 'changed') return;
+    expect(outcome.review.files.map((file) => file.problem)).toEqual([null, 'no', 'gone']);
+    expect(d.queued).toEqual([]);
+    // Another Add queues what is left.
+    expect(await addPasted(outcome.review, d.deps)).toEqual({ kind: 'queued', count: 1 });
+    expect(d.queued).toEqual([['/a/1.mp4']]);
+  });
+});
+
+describe('addOnce', () => {
+  const listed: Review = { files: [], unreadable: 0 };
+
+  it('queues once, however often Add is pressed', async () => {
+    let calls = 0;
+    const add = addOnce(async () => {
+      calls++;
+      return { kind: 'queued', count: 1 };
+    });
+    const [first, second] = await Promise.all([add(listed), add(listed)]);
+    expect(first).toEqual({ kind: 'queued', count: 1 });
+    expect(second).toBeNull();
+    expect(await add(listed)).toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  it('can try again after Add queued nothing', async () => {
+    const outcomes = [
+      { kind: 'refused', reason: 'x' } as const,
+      { kind: 'queued', count: 1 } as const,
+    ];
+    const add = addOnce(async () => outcomes.shift()!);
+    expect((await add(listed))?.kind).toBe('refused');
+    expect((await add(listed))?.kind).toBe('queued');
+    expect(await add(listed)).toBeNull();
   });
 });

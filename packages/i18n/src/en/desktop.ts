@@ -645,6 +645,9 @@ export const desktop = {
   'paste.add.one': 'Add {count} file',
   'paste.add.other': 'Add {count} files',
   'paste.addNone': 'Add files',
+  'paste.changed':
+    'Some files have changed since they were checked. Check the list again, then add them.',
+  'paste.cannotEdit': 'This run sheet can no longer be edited, so nothing was added.',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': 'slide deck',

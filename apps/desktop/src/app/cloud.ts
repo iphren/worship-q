@@ -1246,6 +1246,26 @@ export class CloudController {
     };
   }
 
+  /** Why media cannot be added now, or null when it can (U19). */
+  mediaBlocked(): string | null {
+    const state = this.status_.state;
+    const connected = !!state?.deviceToken && !!state.joinedAt;
+    // Without a church server, videos stay here and decks go to the public server (P3, P4).
+    if (!connected && !this.usesPublicServer) return t('media.needsServer');
+    const offer = this.mediaOffer();
+    if (!offer) return t('media.needsServer');
+    if (!offer.decks && !offer.images && !offer.videos) return t('media.decksUnavailable');
+    return null;
+  }
+
+  /**
+   * Queues pasted files that were checked, without asking the server again: `pasteChecks`
+   * has just asked (media paste plan, M1.5, C7).
+   */
+  queuePasted(paths: readonly string[], target: UploadTarget): void {
+    this.uploads.add(paths, target);
+  }
+
   /**
    * Queues files for uploading, after asking the server what it takes, so a limit changed
    * since this computer last asked is the one used (U2). Returns the files Worship Q cannot

@@ -6,8 +6,15 @@
  */
 import { formatDate, t, tp } from '@worship-q/i18n/desktop';
 import type { IsoDate } from '@worship-q/protocol';
-import { useEffect, useState } from 'react';
-import { addable, type Review, type ReviewFile } from '../app/mediaReview';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  addable,
+  addOnce,
+  addPasted,
+  type AddDeps,
+  type Review,
+  type ReviewFile,
+} from '../app/mediaReview';
 import type { CopiedFiles } from '../platform/native';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
@@ -17,7 +24,18 @@ import { diskSize } from './VideoCleanup';
 export type PasteDestination = { kind: 'library' } | { kind: 'runSheet'; date: IsoDate };
 
 export type PasteDialogState =
-  { kind: 'checking' } | { kind: 'ready'; review: Review } | { kind: 'failed'; message: string };
+  | { kind: 'checking' }
+  | {
+      kind: 'ready';
+      review: Review;
+      /** Add is being made: the files and destination are checked again. */
+      adding?: boolean;
+      /** Why the last Add queued nothing. */
+      note?: string;
+      /** The destination can no longer take files, so Add stays disabled. */
+      refused?: boolean;
+    }
+  | { kind: 'failed'; message: string };
 
 export interface PasteDialogView {
   title: string;
@@ -49,7 +67,7 @@ export function pasteDialogView(
   }
   const { review } = state;
   const count = addable(review).length;
-  const notes: string[] = [];
+  const notes: string[] = state.note ? [state.note] : [];
   if (review.unreadable > 0) notes.push(tp('paste.unreadable', review.unreadable));
   if (count === 0) notes.push(t('paste.nothingToAdd'));
   return {
@@ -57,7 +75,7 @@ export function pasteDialogView(
     files: review.files,
     notes,
     addLabel: count === 0 ? t('paste.addNone') : tp('paste.add', count),
-    canAdd: count > 0,
+    canAdd: count > 0 && !state.adding && !state.refused,
   };
 }
 
@@ -66,8 +84,10 @@ export function MediaPasteDialog(props: {
   copied: CopiedFiles;
   /** Prepares the list (`prepareReview`); its reason shows if it fails. */
   prepare(copied: CopiedFiles): Promise<Review>;
-  /** Called with the list checked, once Add is pressed. */
-  onAdd(review: Review): void;
+  /** Add's checks and the queue (M1.5). */
+  add: AddDeps;
+  /** The files were queued: the dialog closes. */
+  onAdded(): void;
   onCancel(): void;
 }) {
   const { copied, prepare } = props;
@@ -91,6 +111,26 @@ export function MediaPasteDialog(props: {
     };
   }, [copied, prepare]);
 
+  const { add, onAdded } = props;
+  // One per dialog, so Add pressed twice queues each file once.
+  const addChecked = useMemo(() => addOnce((review) => addPasted(review, add)), [add]);
+  const onAdd = async () => {
+    if (state.kind !== 'ready') return;
+    setState({ ...state, adding: true, note: undefined });
+    try {
+      const outcome = await addChecked(state.review);
+      if (!outcome) return;
+      if (outcome.kind === 'queued') return onAdded();
+      setState(
+        outcome.kind === 'changed'
+          ? { kind: 'ready', review: outcome.review, note: t('paste.changed') }
+          : { kind: 'ready', review: state.review, note: outcome.reason, refused: true },
+      );
+    } catch (error) {
+      setState({ ...state, adding: false, note: String(error) });
+    }
+  };
+
   const view = pasteDialogView(props.destination, state);
   return (
     <Dialog
@@ -101,11 +141,7 @@ export function MediaPasteDialog(props: {
           <button className="btn" onClick={props.onCancel} autoFocus>
             {t('common.cancel')}
           </button>
-          <button
-            className="btn btn-primary"
-            disabled={!view.canAdd}
-            onClick={() => state.kind === 'ready' && props.onAdd(state.review)}
-          >
+          <button className="btn btn-primary" disabled={!view.canAdd} onClick={() => void onAdd()}>
             {view.addLabel}
           </button>
         </>

@@ -600,6 +600,8 @@ export const desktop: Record<DesktopKey, string> = {
   'paste.add.one': '添加 {count} 个文件',
   'paste.add.other': '添加 {count} 个文件',
   'paste.addNone': '添加文件',
+  'paste.changed': '有些文件在检查后已改变。请再看一遍列表，然后添加。',
+  'paste.cannotEdit': '这个流程表已无法编辑，所以没有添加任何文件。',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': '幻灯片',

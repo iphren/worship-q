@@ -583,6 +583,8 @@ export const desktop: Record<DesktopKey, string> = {
   'paste.add.one': '新增 {count} 個檔案',
   'paste.add.other': '新增 {count} 個檔案',
   'paste.addNone': '新增檔案',
+  'paste.changed': '有些檔案在檢查後已變更。請再看一遍清單，然後新增。',
+  'paste.cannotEdit': '這個流程表已無法編輯，所以沒有新增任何檔案。',
   'media.noun.slides': '投影片',
   'media.noun.pdf': 'PDF',
   'media.noun.image': '圖片',

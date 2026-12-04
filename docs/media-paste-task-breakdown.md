@@ -100,6 +100,8 @@ Throwaway code on a branch that is not merged, tried on real Macs and Windows PC
 
 **M1.4, 4 December 2026.** Built on the `media-paste-m1-4` branch, which starts from `media-paste-m1-3`, not yet merged, and not yet opened by any page. It uses `Dialog` directly rather than changing `ConfirmDialog`. The unit tests cover the counts, the button's label and whether **Add** is enabled. Its manual checks, such as focus, screen readers and the narrowest window, wait for M1.6, when a paste can open it.
 
+**M1.5, 4 December 2026.** Built on the `media-paste-m1-5` branch, which starts from `media-paste-m1-4`, not yet merged. **Add** checks the destination, then the files that could be added, asking the server again, then the destination once more, immediately before queueing with `Cloud.queuePasted`, which does not ask the server a third time. A changed file updates the list and waits for another **Add**; a destination that can no longer take files keeps the dialog open with the reason and **Add** disabled. `addOnce` stops a second **Add** while one runs, and any after one has queued. The rule for whether media can be added now moved from `useMediaBlocked` into `Cloud.mediaBlocked`, so **Add** can ask it outside a component. A workspace switch reloads the window, which closes the dialog, so the workspace needs no check of its own. Two messages were added in all three languages.
+
 ### M2 — Screenshots and copied images (M)
 
 Starts only after M1 is accepted and M0.3 has chosen the image formats.

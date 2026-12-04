@@ -526,6 +526,8 @@
     "paste.add.one": "Add {count} file",
     "paste.add.other": "Add {count} files",
     "paste.addNone": "Add files",
+    "paste.cannotEdit": "This run sheet can no longer be edited, so nothing was added.",
+    "paste.changed": "Some files have changed since they were checked. Check the list again, then add them.",
     "paste.checking": "Checking the copied files…",
     "paste.failed": "The copied files could not be checked: {message}",
     "paste.nothingToAdd": "None of these files can be added.",

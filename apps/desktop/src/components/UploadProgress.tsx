@@ -121,14 +121,9 @@ export function refusedMessage(names: readonly string[]): string | null {
 /** Why media cannot be added now, or null when it can (U19). */
 export function useMediaBlocked(): string | null {
   const { cloud } = useApp();
-  const status = useCloud();
-  const connected = !!status.state?.deviceToken && !!status.state.joinedAt;
-  // Without a church server, videos stay here and decks go to the public server (P3, P4).
-  if (!connected && !cloud.usesPublicServer) return t('media.needsServer');
-  const offer = cloud.mediaOffer();
-  if (!offer) return t('media.needsServer');
-  if (!offer.decks && !offer.images && !offer.videos) return t('media.decksUnavailable');
-  return null;
+  // Drawn again when the connection changes.
+  useCloud();
+  return cloud.mediaBlocked();
 }
 
 /** Opens the file dialog for media; resolves to the files chosen, in order. */
