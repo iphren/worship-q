@@ -657,6 +657,9 @@ export const desktop = {
   'media.cannotPlay':
     'This computer cannot play this video. Export it as MP4 (H.264) and try again.',
   'media.fileGone': 'The file is no longer at {path}.',
+  'media.folder': 'This is a folder. Copy the files in it instead.',
+  'media.notReadable':
+    'This file could not be read in time. Its drive may be slow or disconnected.',
   'media.signIn':
     'This computer is no longer connected to your church’s server. Connect again in Settings.',
   'media.failed': 'Could not add the file: {message}',

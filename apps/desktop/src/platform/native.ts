@@ -84,6 +84,13 @@ export const native = {
   /** A chosen file's size in bytes; fails for a folder or a missing file. */
   fileSize: (path: string) => invoke<number>('file_size', { path }),
   /**
+   * Looks up pasted files, in order, each with a time limit, without reading their contents
+   * (media paste plan, M1.3, `src-tauri/src/pasted_files.rs`). On Windows a short path comes
+   * back long where it can be found.
+   */
+  checkPastedFiles: (paths: readonly string[]) =>
+    invoke<PastedFile[]>('check_pasted_files', { paths }),
+  /**
    * Sends a file to `/api/v1/<route>`, reporting progress, and returns the server's answer.
    * Fails with a code such as `too-large:<bytes>`, `cancelled` or `refused:<message>`.
    */
@@ -309,6 +316,14 @@ export interface CopiedFiles {
  */
 export type ClipboardError =
   'not-main' | 'unsupported' | 'blocked' | 'unreadable' | 'locked' | 'busy' | 'timed-out';
+
+/**
+ * What was found at a pasted path: a file and its size, a folder, nothing, or no answer in
+ * time from a slow or disconnected drive.
+ */
+export type PastedFile =
+  | { state: 'file'; path: string; bytes: number }
+  | { state: 'folder' | 'gone' | 'slow'; path: string };
 
 /** The native OBS link's status (`src-tauri/src/obs.rs`). */
 export interface ObsLinkStatus {

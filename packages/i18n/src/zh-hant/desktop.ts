@@ -594,6 +594,8 @@ export const desktop: Record<DesktopKey, string> = {
   'media.heicUnreadable': '無法讀取這張照片。',
   'media.cannotPlay': '這台電腦無法播放這個影片。請把它匯出為 MP4（H.264）後再試。',
   'media.fileGone': '檔案已不在 {path}。',
+  'media.folder': '這是一個資料夾。請改為複製裡面的檔案。',
+  'media.notReadable': '未能及時讀取這個檔案，它所在的磁碟可能很慢或已中斷連線。',
   'media.signIn': '這台電腦已不再連線你教會的伺服器。請在「設定」中重新連線。',
   'media.failed': '無法新增檔案：{message}',
   'media.notAddedToRunSheet': '已加入資源庫，但沒有加入{date}的流程表：它已不能再編輯。',

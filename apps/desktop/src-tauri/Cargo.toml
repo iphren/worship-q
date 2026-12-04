@@ -59,14 +59,16 @@ tauri-plugin-updater = "2"
 
 # Windows: whether the firewall lets phones reach the venue network, and allowing it with
 # one administrator prompt (native apps M3.4), the default audio output's name
-# (audio_output.rs), what has the keyboard (keyboard.rs), and the paths of copied files
-# (clipboard.rs). Already in the build through Tauri, at the same version.
+# (audio_output.rs), what has the keyboard (keyboard.rs), the paths of copied files
+# (clipboard.rs) and their long names (pasted_files.rs). Already in the build through Tauri,
+# at the same version.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Devices_FunctionDiscovery",
   "Win32_Foundation",
   "Win32_Media_Audio",
   "Win32_NetworkManagement_WindowsFirewall",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",

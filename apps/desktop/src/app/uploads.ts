@@ -182,6 +182,45 @@ export function uploadMessage(
   }
 }
 
+/** What the queue's checks before sending depend on, besides the file itself. */
+export interface QueueChecks {
+  /** `macos`, `windows`, or another platform; HEIC is converted on macOS only (U25). */
+  platform: string;
+  offer: MediaOffer | null;
+  /** No church server: videos stay on this computer (public server discovery §5.1). */
+  localVideos: boolean;
+  /** A server to send to: the church's, or the public server once joined. */
+  connected: boolean;
+}
+
+/**
+ * Why the queue would refuse a file before sending it, or null when it would try. Used by the
+ * queue itself and by the paste check dialog (media paste plan, M1.3), so both say the same.
+ * `bytes` null leaves the size out. A HEIC photo on a Mac is not held to the image limit: its
+ * JPEG is, once converted. Only what can be known without reading the file is checked, so a
+ * video the computer cannot play still fails later.
+ */
+export function queueProblem(
+  kind: MediaKind,
+  path: string,
+  bytes: number | null,
+  checks: QueueChecks,
+): string | null {
+  if (kind === 'video' && checks.localVideos) return bytes === 0 ? t('media.empty') : null;
+  // Without a church server, decks and images need the public server, which could not be
+  // joined.
+  if (!checks.connected) {
+    return t(checks.localVideos ? 'media.publicUnreachable' : 'media.needsServer');
+  }
+  const offered = offerProblem(kind, checks.offer, checks.localVideos);
+  if (offered) return offered;
+  if (isHeic(path)) {
+    if (checks.platform !== 'macos') return t('media.heicWindows');
+    return bytes === 0 ? t('media.empty') : null;
+  }
+  return bytes === null ? null : sizeProblem(kind, bytes, checks.offer!.limits);
+}
+
 const routeOf = (kind: MediaKind) =>
   kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'decks';
 
@@ -327,23 +366,20 @@ export class MediaUploads {
         return;
       }
       const credentials = this.deps.credentials();
-      // Without a church server, decks and images need the public server, which could not
-      // be joined.
-      if (!credentials) {
-        throw new Error(this.deps.localVideos() ? 'public-unreachable' : 'not-connected');
-      }
-      const offerProblemText = offerProblem(
-        upload.kind,
-        this.deps.offer(),
-        this.deps.localVideos(),
-      );
-      if (offerProblemText) throw new Refusal(offerProblemText);
+      // The size is checked below, once a HEIC photo has become a JPEG.
+      const early = queueProblem(upload.kind, upload.path, null, {
+        platform: this.deps.platform,
+        offer: this.deps.offer(),
+        localVideos: this.deps.localVideos(),
+        connected: credentials !== null,
+      });
+      if (early) throw new Refusal(early);
+      if (!credentials) throw new Error('not-connected');
       if (upload.target.kind === 'newVersion') await this.checkReplacement(upload);
 
       let source = upload.path;
       let name = upload.name;
       if (isHeic(upload.path)) {
-        if (this.deps.platform !== 'macos') throw new Refusal(t('media.heicWindows'));
         // Checked before converting too, so a file that was moved fails plainly.
         await this.deps.fileSize(upload.path);
         converted = await this.deps.convertHeic(upload.path);

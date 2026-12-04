@@ -20,6 +20,7 @@ mod dev_restart;
 mod clipboard;
 mod device_name;
 mod files;
+mod pasted_files;
 // Its decision runs on Windows only; it is tested everywhere.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod firewall;
@@ -129,6 +130,7 @@ pub fn run() {
             }
             app.manage(lan::Lan::new(app.handle().clone()));
             app.manage(media::Transfers::default());
+            app.manage(pasted_files::Checks::default());
             app.manage(power::Power::new());
             // One clipboard read at a time, kept here so a reload of the page cannot start another.
             #[cfg(target_os = "windows")]
@@ -238,6 +240,7 @@ pub fn run() {
             cloud::backup_before_join,
             cloud::computer_name,
             media::file_size,
+            pasted_files::check_pasted_files,
             media::upload_media,
             media::download_media,
             media::cancel_transfer,
