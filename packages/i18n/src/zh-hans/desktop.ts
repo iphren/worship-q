@@ -602,6 +602,12 @@ export const desktop: Record<DesktopKey, string> = {
   'paste.addNone': '添加文件',
   'paste.changed': '有些文件在检查后已改变。请再看一遍列表，然后添加。',
   'paste.cannotEdit': '这个流程表已无法编辑，所以没有添加任何文件。',
+  'paste.error.unreadable': '无法读取复制的文件。请用“添加媒体”选择。',
+  'paste.error.blocked':
+    'macOS 不允许 Worship Q 读取剪贴板。请在“系统设置 → 隐私与安全性”中允许，或用“添加媒体”。',
+  'paste.error.locked':
+    '另一个应用正在使用剪贴板，所以无法读取复制的文件。请再试一次，或用“添加媒体”。',
+  'paste.error.slow': '未能及时读取复制的文件。请稍后再试，或用“添加媒体”。',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': '幻灯片',

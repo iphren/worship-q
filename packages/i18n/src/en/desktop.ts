@@ -648,6 +648,13 @@ export const desktop = {
   'paste.changed':
     'Some files have changed since they were checked. Check the list again, then add them.',
   'paste.cannotEdit': 'This run sheet can no longer be edited, so nothing was added.',
+  'paste.error.unreadable': 'The copied files could not be read. Use Add media to choose them.',
+  'paste.error.blocked':
+    'macOS is not letting Worship Q read the clipboard. Allow it in System Settings → Privacy & Security, or use Add media.',
+  'paste.error.locked':
+    'Another app is using the clipboard, so the copied files could not be read. Try again, or use Add media.',
+  'paste.error.slow':
+    'The copied files could not be read in time. Try again in a moment, or use Add media.',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': 'slide deck',

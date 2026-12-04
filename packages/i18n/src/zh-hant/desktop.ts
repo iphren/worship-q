@@ -585,6 +585,12 @@ export const desktop: Record<DesktopKey, string> = {
   'paste.addNone': '新增檔案',
   'paste.changed': '有些檔案在檢查後已變更。請再看一遍清單，然後新增。',
   'paste.cannotEdit': '這個流程表已無法編輯，所以沒有新增任何檔案。',
+  'paste.error.unreadable': '無法讀取複製的檔案。請用「新增媒體」選擇。',
+  'paste.error.blocked':
+    'macOS 不允許 Worship Q 讀取剪貼簿。請在「系統設定 → 隱私權與安全性」中允許，或用「新增媒體」。',
+  'paste.error.locked':
+    '另一個應用程式正在使用剪貼簿，所以無法讀取複製的檔案。請再試一次，或用「新增媒體」。',
+  'paste.error.slow': '未能及時讀取複製的檔案。請稍後再試，或用「新增媒體」。',
   'media.noun.slides': '投影片',
   'media.noun.pdf': 'PDF',
   'media.noun.image': '圖片',
