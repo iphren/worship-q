@@ -91,6 +91,13 @@ Throwaway code on a branch that is not merged, tried on real Macs and Windows PC
 
 **M1.3, 4 December 2026.** Built on the `media-paste-m1-3` branch, not yet merged, and not yet used by any page. The native check is in its own file, `pasted_files.rs`, rather than `media.rs`. Each file is looked up on a thread of its own with a 2 s limit; one still stuck after it is listed as one that cannot be read, and is counted until it ends. While four are stuck, across pastes, no more checks start and the rest are listed the same way, at once. Only the file system's record is read, never the contents. On Windows, a path with `~` is made long again in the same check, with `\\?\` added for one over 260 characters, and kept as it was if that fails. The queue's checks before sending are now one function, `queueProblem`, used by both the queue and the list, and `Cloud.pasteChecks` asks the server what it takes as `addMedia` does. Two messages were added in all three languages: a folder, and a file that could not be read in time. The Rust tests pass on the Mac, and the Windows code and its tests type-check and pass Clippy from the Mac, **but the Windows tests have not run**: a short path, a missing one and one over 260 characters. A real slow or disconnected drive, and online-only files, have not been tried.
 
+**Left for Windows.** The project owner has no Windows PC until about 11 December 2026, so from 4 December M1 goes on with checks on the Mac only. Before M1.7's walkthrough, on Windows:
+
+- **M1.3's tests:** `cargo test --lib pasted_files` in `apps/desktop/src-tauri`, with a short path made long again, a missing short path kept as it was, and a path over 260 characters.
+- **M1.2 by hand:** copied files pasted in a field and on the page type nothing. Text, and Word and Excel copies, paste as usual. Links from several browsers, and from apps that give only `text/uri-list`, go into fields as usual. Copied files with a locked clipboard type nothing in a field.
+- **M1.1's open items:** a drive without short names, and several reads at once during a stuck one.
+- Every later task's Windows parts, as each one says.
+
 ### M2 — Screenshots and copied images (M)
 
 Starts only after M1 is accepted and M0.3 has chosen the image formats.
