@@ -433,6 +433,7 @@ export function RunSheetEditor(props: {
 
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col gap-3">
+      {pasteDialog}
       {(message || notes.length > 0 || removed) && (
         <div className="space-y-1">
           {removed && (
@@ -461,7 +462,6 @@ export function RunSheetEditor(props: {
             </p>
           )}
           {message && <Note text={message} onDismiss={() => setMessage(null)} />}
-          {pasteDialog}
           {notes.map((upload) => (
             <Note
               key={upload.id}
