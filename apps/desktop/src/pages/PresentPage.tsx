@@ -377,6 +377,8 @@ function Live(props: { viewOnly?: boolean }) {
           title={t('present.switchTitle', { date: formatDate(nextDate) })}
           body={t('present.switchBody')}
           confirmLabel={t('calendar.goLive')}
+          // Space and Enter are Live's keys: a habit must not switch what is live.
+          focusCancel
           onCancel={() => setAskingNext(false)}
           onConfirm={() => {
             setAskingNext(false);
