@@ -75,6 +75,8 @@ export function LiveDateSwitch(props: { liveDate: IsoDate; viewOnly?: boolean })
           title={t('present.switchTitle', { date: formatDate(asking) })}
           body={t('present.switchBody')}
           confirmLabel={t('calendar.goLive')}
+          // Space and Enter are Live's keys: a habit must not switch what is live.
+          focusCancel
           onCancel={() => setAsking(null)}
           onConfirm={() => {
             setAsking(null);
