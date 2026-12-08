@@ -763,7 +763,6 @@ export function SettingsPage() {
           body={t('settings.backgroundRemoveBody')}
           confirmLabel={t('common.remove')}
           danger
-          focusCancel
           onCancel={() => setRemovingBackground(null)}
           onConfirm={() => {
             void removeBackground(removingBackground);

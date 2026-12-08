@@ -132,6 +132,7 @@ export function WorkspaceList() {
                   onKeyDown={(event) => {
                     if (event.key === 'Escape') {
                       // Closes the editing, not the dialog.
+                      event.preventDefault();
                       event.stopPropagation();
                       setRenaming(null);
                     }

@@ -1,5 +1,17 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@worship-q/i18n/desktop';
+
+/**
+ * Whether Escape closes this dialog: only the one on top, as the others are behind it, and
+ * not when a field or menu inside it already used the key (it calls `preventDefault`).
+ */
+export function closesOnEscape(
+  event: { key: string; defaultPrevented: boolean },
+  self: unknown,
+  open: readonly unknown[],
+): boolean {
+  return event.key === 'Escape' && !event.defaultPrevented && open.at(-1) === self;
+}
 
 export function Dialog(props: {
   title: string;
@@ -15,19 +27,23 @@ export function Dialog(props: {
   wide?: boolean;
 }) {
   const { onClose } = props;
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // After the page's own handlers, so a field or menu inside can use Escape first. Open
+    // dialogs are in document order: one opened from another is inside it or after it.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
+      const open = [...document.querySelectorAll('[data-dialog]')];
+      if (!closesOnEscape(event, root.current, open)) return;
+      event.preventDefault();
+      onClose();
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return (
     <div
+      ref={root}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
       data-dialog
     >
@@ -68,29 +84,42 @@ export function Dialog(props: {
   );
 }
 
+/**
+ * Whether a confirmation opens with Cancel focused rather than its confirm button: always for
+ * a red one, as Space and Enter are Live's keys and pressing either out of habit must not
+ * delete, stop or disconnect anything.
+ */
+export function cancelHasFocus(props: { danger?: boolean; focusCancel?: boolean }): boolean {
+  return props.focusCancel ?? props.danger === true;
+}
+
 export function ConfirmDialog(props: {
   title: string;
   body: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  /** Opens with Cancel focused, so Enter or Space cannot confirm by accident. */
+  /**
+   * Opens with Cancel focused, so Enter or Space cannot confirm by accident. A red (`danger`)
+   * confirmation does unless this is false.
+   */
   focusCancel?: boolean;
   onConfirm(): void;
   onCancel(): void;
 }) {
+  const cancelFirst = cancelHasFocus(props);
   return (
     <Dialog
       title={props.title}
       onClose={props.onCancel}
       actions={
         <>
-          <button className="btn" onClick={props.onCancel} autoFocus={props.focusCancel}>
+          <button className="btn" onClick={props.onCancel} autoFocus={cancelFirst}>
             {t('common.cancel')}
           </button>
           <button
             className={`btn ${props.danger ? 'btn-danger' : 'btn-primary'}`}
             onClick={props.onConfirm}
-            autoFocus={!props.focusCancel}
+            autoFocus={!cancelFirst}
           >
             {props.confirmLabel}
           </button>
