@@ -34,7 +34,13 @@ const FIRST_FILES: [&str; 7] = [
     "backup-snapshot.db",
     "upload-backup.worshipq",
 ];
-const FIRST_DIRS: [&str; 4] = [BACKGROUNDS_DIR, VIDEOS_DIR, "converted", "restore-staging"];
+const FIRST_DIRS: [&str; 5] = [
+    BACKGROUNDS_DIR,
+    VIDEOS_DIR,
+    "converted",
+    crate::pasted_image::PASTED_DIR,
+    "restore-staging",
+];
 
 #[derive(Serialize, Deserialize)]
 struct Registry {
@@ -400,6 +406,7 @@ mod tests {
             BACKGROUNDS_DIR,
             VIDEOS_DIR,
             "converted",
+            "pasted",
             "instances",
             "backups",
         ] {

@@ -13,6 +13,7 @@
 //! What an answer is (`outcome`) and the one-read limit (`OneRead`) are the same everywhere,
 //! so they are tested on every platform; the reading itself is per platform.
 
+use crate::pasted_image::{self, SavedImage};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -137,9 +138,10 @@ impl Drop for Done {
 
 impl OneRead {
     /// Runs `read` on a new thread and waits for it for up to `limit`.
-    pub fn run<F>(&self, limit: Duration, read: F) -> Result<CopiedFiles, ReadError>
+    pub fn run<T, F>(&self, limit: Duration, read: F) -> Result<T, ReadError>
     where
-        F: FnOnce() -> Result<CopiedFiles, ReadError> + Send + 'static,
+        T: Send + 'static,
+        F: FnOnce() -> Result<T, ReadError> + Send + 'static,
     {
         if self.busy.swap(true, Ordering::SeqCst) {
             return Err(ReadError::Busy);
@@ -203,13 +205,80 @@ pub fn clipboard_files(window: tauri::WebviewWindow) -> Result<CopiedFiles, Stri
     Err(ReadError::Unsupported.code().into())
 }
 
+/// Saves an image read from the clipboard, off the main thread; nothing when there was none.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn save_image(
+    encoded: Option<pasted_image::Encoded>,
+    data_dir: std::path::PathBuf,
+) -> Result<Option<SavedImage>, String> {
+    let Some(encoded) = encoded else {
+        return Ok(None);
+    };
+    let dir = pasted_image::pasted_dir(&data_dir);
+    tauri::async_runtime::spawn_blocking(move || pasted_image::save(encoded, &dir))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Some)
+        .map_err(|e| e.code())
+}
+
+/// Saves a copied image as a PNG in the workspace's `pasted` folder, when there are no copied
+/// files (M2.1, C9): the page asks only after `clipboard_files` found none. Nothing when the
+/// clipboard has no image. macOS reads the pasteboard on the main thread, as for files.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn clipboard_image(
+    window: tauri::WebviewWindow,
+    data: tauri::State<'_, crate::db::AppData>,
+) -> Result<Option<SavedImage>, String> {
+    if !may_read(window.label()) {
+        return Err(ReadError::NotMain.code().into());
+    }
+    let (send, answer) = mpsc::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = send.send(mac::image(&objc2_app_kit::NSPasteboard::generalPasteboard()));
+        })
+        .map_err(|e| e.to_string())?;
+    let encoded = answer.recv().map_err(|e| e.to_string())?;
+    save_image(encoded, data.dir.clone()).await
+}
+
+/// Saves a copied image as a PNG, as on macOS. Windows reads on a thread of its own, sharing
+/// the one-read limit with copied files.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub async fn clipboard_image(
+    window: tauri::WebviewWindow,
+    data: tauri::State<'_, crate::db::AppData>,
+    reads: tauri::State<'_, OneRead>,
+) -> Result<Option<SavedImage>, String> {
+    if !may_read(window.label()) {
+        return Err(ReadError::NotMain.code().into());
+    }
+    let encoded = reads
+        .run(READ_LIMIT, win::image)
+        .map_err(|e| e.code().to_string())?;
+    save_image(encoded, data.dir.clone()).await
+}
+
+/// Other systems cannot read copied images.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[tauri::command]
+pub fn clipboard_image(window: tauri::WebviewWindow) -> Result<Option<SavedImage>, String> {
+    let _ = window;
+    Err(ReadError::Unsupported.code().into())
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{outcome, Access, CopiedFiles, ReadError};
+    use crate::pasted_image::{Encoded, MAX_ENCODED};
     use objc2::runtime::AnyObject;
     use objc2::{msg_send, sel, ClassType};
     use objc2_app_kit::{
-        NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardURLReadingFileURLsOnlyKey,
+        NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeTIFF,
+        NSPasteboardURLReadingFileURLsOnlyKey,
     };
     use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObjectProtocol, NSURL};
 
@@ -263,12 +332,34 @@ mod mac {
         outcome(entries, access)
     }
 
+    /// The copied image, PNG first, else TIFF: a screenshot may give only TIFF (M0.3). Too
+    /// large an image is not copied.
+    pub fn image(board: &NSPasteboard) -> Option<Encoded> {
+        let png = unsafe { NSPasteboardTypePNG };
+        let tiff = unsafe { NSPasteboardTypeTIFF };
+        let (data, tiff_only) = match board.dataForType(png) {
+            Some(data) => (data, false),
+            None => (board.dataForType(tiff)?, true),
+        };
+        if data.len() > MAX_ENCODED {
+            return Some(Encoded::Oversized);
+        }
+        let bytes = data.to_vec();
+        Some(if tiff_only {
+            Encoded::Tiff(bytes)
+        } else {
+            Encoded::Png(bytes)
+        })
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
         use objc2::rc::Retained;
         use objc2::runtime::ProtocolObject;
-        use objc2_app_kit::{NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardWriting};
+        use objc2_app_kit::{
+            NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardWriting,
+        };
         use objc2_foundation::{NSData, NSString};
         use std::path::{Path, PathBuf};
 
@@ -390,6 +481,47 @@ mod mac {
             assert_eq!(super::read(&all.0), Err(ReadError::Unreadable));
         }
 
+        fn put(board: &Private, bytes: &[u8], kind: &NSString) {
+            assert!(board
+                .0
+                .setData_forType(Some(&NSData::with_bytes(bytes)), kind));
+        }
+
+        #[test]
+        fn reads_png_before_tiff() {
+            let both = Private::new();
+            put(&both, b"tiff", unsafe { NSPasteboardTypeTIFF });
+            put(&both, b"png", unsafe { NSPasteboardTypePNG });
+            assert!(matches!(image(&both.0), Some(Encoded::Png(bytes)) if bytes == b"png"));
+        }
+
+        #[test]
+        fn reads_tiff_when_there_is_no_png() {
+            // A screenshot copied in some apps gives only TIFF.
+            let tiff = Private::new();
+            put(&tiff, b"tiff", unsafe { NSPasteboardTypeTIFF });
+            assert!(matches!(image(&tiff.0), Some(Encoded::Tiff(bytes)) if bytes == b"tiff"));
+        }
+
+        #[test]
+        fn text_files_and_nothing_give_no_image() {
+            let text = Private::new();
+            assert!(text
+                .0
+                .setString_forType(&NSString::from_str("a lyric"), unsafe {
+                    NSPasteboardTypeString
+                }));
+            let folder = Folder::new("no-image");
+            let file = folder.file("a.png");
+            let files = Private::with_urls(vec![NSURL::fileURLWithPath(&NSString::from_str(
+                file.to_str().unwrap(),
+            ))]);
+            let empty = Private::new();
+            for board in [&text, &files, &empty] {
+                assert!(image(&board.0).is_none());
+            }
+        }
+
         #[test]
         fn text_images_and_nothing_give_no_files() {
             let text = Private::new();
@@ -427,18 +559,22 @@ mod mac {
 #[cfg(target_os = "windows")]
 mod win {
     use super::{outcome, Access, CopiedFiles, ReadError, READ_LIMIT};
+    use crate::pasted_image::{Encoded, MAX_ENCODED};
     use std::time::{Duration, Instant};
     use windows::core::w;
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        RegisterClipboardFormatW,
     };
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
     };
 
     const CF_HDROP: u32 = 15;
+    const CF_DIBV5: u32 = 17;
 
     /// How long to keep trying a clipboard another program has open. Less than `READ_LIMIT`,
     /// so a lock is reported as one before the read runs out of time.
@@ -487,6 +623,18 @@ mod win {
         }
     }
 
+    /// Opens the clipboard, trying again while another program has it open.
+    fn open(window: &Hidden) -> Result<Open, ReadError> {
+        let started = Instant::now();
+        while unsafe { OpenClipboard(Some(window.0)) }.is_err() {
+            if started.elapsed() >= LOCK_LIMIT {
+                return Err(ReadError::Locked);
+            }
+            std::thread::sleep(LOCK_RETRY);
+        }
+        Ok(Open)
+    }
+
     /// Whether copied files are listed. This neither opens the clipboard nor asks for data.
     fn files_listed() -> bool {
         unsafe { IsClipboardFormatAvailable(CF_HDROP) }.is_ok()
@@ -516,14 +664,7 @@ mod win {
             return Ok(CopiedFiles::default());
         }
         let window = Hidden::new().ok_or(ReadError::Unreadable)?;
-        let started = Instant::now();
-        while unsafe { OpenClipboard(Some(window.0)) }.is_err() {
-            if started.elapsed() >= LOCK_LIMIT {
-                return Err(ReadError::Locked);
-            }
-            std::thread::sleep(LOCK_RETRY);
-        }
-        let open = Open;
+        let open = open(&window)?;
         let entries = match unsafe { GetClipboardData(CF_HDROP) } {
             Ok(handle) => paths(HDROP(handle.0)),
             // Gone since it was listed, or never given by the program that copied it.
@@ -536,10 +677,65 @@ mod win {
         outcome(entries, Access::Unknown)
     }
 
+    /// A copied block of memory: its bytes, or too large to copy.
+    #[derive(Debug, PartialEq)]
+    pub enum Copied {
+        Bytes(Vec<u8>),
+        Oversized,
+    }
+
+    /// Copies a clipboard block while it is locked. Nothing when it cannot be read.
+    pub fn copy_block(handle: HGLOBAL) -> Option<Copied> {
+        let size = unsafe { GlobalSize(handle) };
+        if size == 0 {
+            return None;
+        }
+        if size > MAX_ENCODED {
+            return Some(Copied::Oversized);
+        }
+        let start = unsafe { GlobalLock(handle) } as *const u8;
+        if start.is_null() {
+            return None;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(start, size) }.to_vec();
+        let _ = unsafe { GlobalUnlock(handle) };
+        Some(Copied::Bytes(bytes))
+    }
+
+    /// The copied image, from the registered `PNG` format first, which keeps transparency,
+    /// else `CF_DIBV5`, which Windows also makes from any other bitmap (M0.3). Runs on a thread
+    /// of its own (`OneRead`); the clipboard is closed before anything is decoded.
+    pub fn image() -> Result<Option<Encoded>, ReadError> {
+        let png = unsafe { RegisterClipboardFormatW(w!("PNG")) };
+        let listed =
+            |format: u32| format != 0 && unsafe { IsClipboardFormatAvailable(format) }.is_ok();
+        let format = if listed(png) {
+            png
+        } else if listed(CF_DIBV5) {
+            CF_DIBV5
+        } else {
+            return Ok(None);
+        };
+        let window = Hidden::new().ok_or(ReadError::Unreadable)?;
+        let open = open(&window)?;
+        let block = match unsafe { GetClipboardData(format) } {
+            Ok(handle) => copy_block(HGLOBAL(handle.0)),
+            Err(_) => None,
+        };
+        drop(open);
+        drop(window);
+        match block {
+            None => Err(ReadError::Unreadable),
+            Some(Copied::Oversized) => Ok(Some(Encoded::Oversized)),
+            Some(Copied::Bytes(bytes)) if format == png => Ok(Some(Encoded::Png(bytes))),
+            Some(Copied::Bytes(bytes)) => Ok(Some(Encoded::Dib(bytes))),
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
-        use windows::Win32::Foundation::{GlobalFree, HGLOBAL};
+        use windows::Win32::Foundation::GlobalFree;
         use windows::Win32::System::Memory::{
             GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
         };
@@ -601,6 +797,17 @@ mod win {
         fn a_block_with_no_paths_has_no_entries() {
             let block = Block::new(&[]);
             assert!(paths(HDROP(block.0 .0)).is_empty());
+        }
+
+        #[test]
+        fn copies_a_whole_block() {
+            let block = Block::new(&["a.png"]);
+            let Some(Copied::Bytes(bytes)) = copy_block(block.0) else {
+                panic!("a copied block");
+            };
+            // The 20-byte header, the path in UTF-16 and its two ends; Windows may round up.
+            assert!(bytes.len() >= 20 + 2 * 6 + 2);
+            assert_eq!(&bytes[..4], &20u32.to_le_bytes());
         }
 
         #[test]
@@ -704,7 +911,7 @@ mod tests {
         assert_eq!(answer, Ok(files(&["/a.pdf"], 0)));
         // And the next one may start at once.
         assert_eq!(
-            reads.run(READ_LIMIT, || Err(ReadError::Locked)),
+            reads.run::<CopiedFiles, _>(READ_LIMIT, || Err(ReadError::Locked)),
             Err(ReadError::Locked)
         );
     }
@@ -739,7 +946,7 @@ mod tests {
     #[test]
     fn a_read_that_panics_frees_the_limit() {
         let reads = OneRead::default();
-        let answer = reads.run(READ_LIMIT, || panic!("a failed read"));
+        let answer = reads.run::<CopiedFiles, _>(READ_LIMIT, || panic!("a failed read"));
         assert_eq!(answer, Err(ReadError::Unreadable));
         assert_eq!(
             wait_until_free(&reads, || Ok(CopiedFiles::default())),

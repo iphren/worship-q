@@ -21,6 +21,7 @@ mod clipboard;
 mod device_name;
 mod files;
 mod pasted_files;
+mod pasted_image;
 // Its decision runs on Windows only; it is tested everywhere.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod firewall;
@@ -263,6 +264,7 @@ pub fn run() {
             firewall::firewall_status,
             firewall::firewall_allow,
             clipboard::clipboard_files,
+            clipboard::clipboard_image,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,
