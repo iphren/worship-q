@@ -68,29 +68,42 @@ export function Dialog(props: {
   );
 }
 
+/**
+ * Whether a confirmation opens with Cancel focused rather than its confirm button: always for
+ * a red one, as Space and Enter are Live's keys and pressing either out of habit must not
+ * delete, stop or disconnect anything.
+ */
+export function cancelHasFocus(props: { danger?: boolean; focusCancel?: boolean }): boolean {
+  return props.focusCancel ?? props.danger === true;
+}
+
 export function ConfirmDialog(props: {
   title: string;
   body: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  /** Opens with Cancel focused, so Enter or Space cannot confirm by accident. */
+  /**
+   * Opens with Cancel focused, so Enter or Space cannot confirm by accident. A red (`danger`)
+   * confirmation does unless this is false.
+   */
   focusCancel?: boolean;
   onConfirm(): void;
   onCancel(): void;
 }) {
+  const cancelFirst = cancelHasFocus(props);
   return (
     <Dialog
       title={props.title}
       onClose={props.onCancel}
       actions={
         <>
-          <button className="btn" onClick={props.onCancel} autoFocus={props.focusCancel}>
+          <button className="btn" onClick={props.onCancel} autoFocus={cancelFirst}>
             {t('common.cancel')}
           </button>
           <button
             className={`btn ${props.danger ? 'btn-danger' : 'btn-primary'}`}
             onClick={props.onConfirm}
-            autoFocus={!props.focusCancel}
+            autoFocus={!cancelFirst}
           >
             {props.confirmLabel}
           </button>
