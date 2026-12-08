@@ -42,6 +42,8 @@ function harness(
     localVideos?: boolean;
     /** Confirming a deck fails, as when the public server cannot be reached. */
     confirmFails?: boolean;
+    /** Removing a temporary file fails. */
+    releaseFails?: boolean;
   } = {},
 ) {
   let n = 0;
@@ -50,6 +52,7 @@ function harness(
   const runSheets = new Map<string, { id: string; songId: string }[]>();
   const editable = new Set(['2026-11-08']);
   const removedTemps: string[] = [];
+  const released: string[] = [];
   const stored: string[] = [];
   const storedAs: string[] = [];
   const confirmed: string[] = [];
@@ -113,6 +116,10 @@ function harness(
         .split('/')
         .pop()!
         .replace(/\.heic$/i, '.jpg')}`;
+    },
+    removeTemporary: async (path) => {
+      released.push(path);
+      if (options.releaseFails) throw new Error('busy');
     },
     removeConverted: async (path) => {
       removedTemps.push(path);
@@ -185,6 +192,7 @@ function harness(
     runSheets,
     editable,
     removedTemps,
+    released,
     stored,
     storedAs,
     confirmed,
@@ -475,6 +483,79 @@ describe('a chosen name apart from the file (media paste M2.2)', () => {
     const h = harness();
     const [upload] = h.uploads.add(['C:\\Songs\\Photo.jpg'], { kind: 'library' }).added;
     expect([upload!.path, upload!.name]).toEqual(['C:\\Songs\\Photo.jpg', 'Photo.jpg']);
+  });
+});
+
+describe("a pasted image's temporary file (media paste M2.4)", () => {
+  const image = { path: '/data/pasted/1-0.png', name: 'Welcome.png', temporary: true };
+
+  it('is removed once the upload is done', async () => {
+    const h = harness();
+    h.uploads.add([image], { kind: 'library' });
+    await h.complete(deckAnswer('Welcome.png', 'image'));
+    expect(stageOf(h.uploads.list[0])).toBe('done');
+    expect(h.released).toEqual([image.path]);
+    h.uploads.dismiss(h.uploads.list[0]!.id);
+    expect(h.released).toEqual([image.path]);
+  });
+
+  it('is removed when cancelled while waiting or while sending', async () => {
+    const h = harness();
+    const [sending, waiting] = h.uploads.add([image, { ...image, path: '/data/pasted/2-0.png' }], {
+      kind: 'library',
+    }).added;
+    await flush();
+    await h.uploads.cancel(waiting!.id);
+    expect(h.released).toEqual(['/data/pasted/2-0.png']);
+    const cancelling = h.uploads.cancel(sending!.id);
+    h.sending[0]!.reject(new Error('cancelled'));
+    await cancelling;
+    await flush();
+    expect(h.uploads.list).toEqual([]);
+    expect(h.released).toEqual(['/data/pasted/2-0.png', image.path]);
+  });
+
+  it('is kept after a failure for Try again, then removed once it succeeds', async () => {
+    const h = harness();
+    const [upload] = h.uploads.add([image], { kind: 'library' }).added;
+    await flush();
+    h.sending[0]!.reject(new Error('connection-closed'));
+    await flush();
+    expect(stageOf(h.uploads.list[0])).toBe('failed');
+    expect(h.released).toEqual([]);
+    h.uploads.retry(upload!.id);
+    await h.complete(deckAnswer('Welcome.png', 'image'));
+    expect(h.sending[1]!.source).toBe(image.path);
+    expect(h.released).toEqual([image.path]);
+  });
+
+  it('is removed when a failed upload is dismissed', async () => {
+    const h = harness();
+    const [upload] = h.uploads.add([image], { kind: 'library' }).added;
+    await flush();
+    h.sending[0]!.reject(new Error('connection-closed'));
+    await flush();
+    h.uploads.dismiss(upload!.id);
+    expect(h.released).toEqual([image.path]);
+  });
+
+  it('does not fail the upload when it cannot be removed', async () => {
+    const h = harness({ releaseFails: true });
+    h.uploads.add([image], { kind: 'library' });
+    await h.complete(deckAnswer('Welcome.png', 'image'));
+    expect(stageOf(h.uploads.list[0])).toBe('done');
+  });
+
+  it('never removes a file added by its path', async () => {
+    const h = harness();
+    const [failed, waiting] = h.uploads.add(['/p/a.png', '/p/b.png'], { kind: 'library' }).added;
+    await h.uploads.cancel(waiting!.id);
+    h.sending[0]!.reject(new Error('connection-closed'));
+    await flush();
+    h.uploads.dismiss(failed!.id);
+    h.uploads.add(['/p/c.png'], { kind: 'library' });
+    await h.complete(deckAnswer('c.png', 'image'));
+    expect(h.released).toEqual([]);
   });
 });
 

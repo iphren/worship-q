@@ -1339,6 +1339,7 @@ export class CloudController {
       fileSize: native.fileSize,
       convertHeic: native.convertHeic,
       removeConverted: native.removeConverted,
+      removeTemporary: native.removePastedImage,
       probeVideo: async (path) => probeVideo(await native.mediaFileUrl(path)),
       upload: ({ server, token }, id, route, source, name, onProgress) =>
         native.uploadMedia(

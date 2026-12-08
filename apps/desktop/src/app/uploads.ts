@@ -65,6 +65,8 @@ export interface Upload {
   readonly path: string;
   /** The name it is sent under and titled by: the path's, or one chosen (M2.2). */
   readonly name: string;
+  /** A pasted image's file, the queue's to remove once it can no longer be retried (M2.4). */
+  readonly temporary?: boolean;
   readonly kind: MediaKind;
   readonly target: UploadTarget;
   readonly stage: UploadStage;
@@ -93,6 +95,8 @@ export interface UploadDeps {
   /** A JPEG made from a HEIC photo; fails with `unreadable` or `unsupported`. */
   convertHeic(path: string): Promise<string>;
   removeConverted(path: string): Promise<void>;
+  /** Removes a pasted image's file (`native.removePastedImage`). */
+  removeTemporary(path: string): Promise<void>;
   /** Reads a video's duration and size in a hidden player; fails when it cannot play it. */
   probeVideo(path: string): Promise<{ durationSeconds: number; width: number; height: number }>;
   /** Sends a file; returns the server's answer. Fails with the native core's codes. */
@@ -267,7 +271,8 @@ export class MediaUploads {
     const added: Upload[] = [];
     const refused: string[] = [];
     for (const file of files) {
-      const { path, name } = typeof file === 'string' ? { path: file, name: baseName(file) } : file;
+      const { path, name, temporary } =
+        typeof file === 'string' ? { path: file, name: baseName(file), temporary: false } : file;
       const kind = mediaKindOf(path);
       if (!kind) {
         refused.push(name);
@@ -280,6 +285,7 @@ export class MediaUploads {
         kind,
         target,
         stage: { kind: 'waiting' },
+        ...(temporary ? { temporary } : {}),
       };
       this.uploads = [...this.uploads, upload];
       added.push(upload);
@@ -329,14 +335,29 @@ export class MediaUploads {
   }
 
   private remove(id: string): void {
+    const upload = this.find(id);
     this.uploads = this.uploads.filter((upload) => upload.id !== id);
     this.cancelled.delete(id);
+    // Cancelled, or dismissed after failing: it can no longer be retried.
+    if (upload && upload.stage.kind !== 'done') this.letGo(upload);
     this.changed();
   }
 
   private set(id: string, stage: UploadStage): void {
     this.uploads = this.uploads.map((upload) => (upload.id === id ? { ...upload, stage } : upload));
+    if (stage.kind === 'done') {
+      const upload = this.find(id);
+      if (upload) this.letGo(upload);
+    }
     this.changed();
+  }
+
+  /**
+   * Removes a pasted image's file once its upload is done, cancelled or dismissed (M2.4). A
+   * file that cannot be removed is left for startup, and the upload is not failed for it.
+   */
+  private letGo(upload: Upload): void {
+    if (upload.temporary) void this.deps.removeTemporary(upload.path).catch(() => undefined);
   }
 
   private retarget(id: string, target: UploadTarget): void {
