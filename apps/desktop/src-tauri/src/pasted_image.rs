@@ -217,6 +217,70 @@ pub fn pasted_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(PASTED_DIR)
 }
 
+/// Whether `name` is one `save` gives, finished or not: `<millis>-<count>.png`, or the same
+/// ending in `.part`.
+fn own_name(name: &str) -> bool {
+    let name = name.strip_suffix(".part").unwrap_or(name);
+    let Some(stem) = name.strip_suffix(".png") else {
+        return false;
+    };
+    let Some((millis, count)) = stem.split_once('-') else {
+        return false;
+    };
+    [millis, count]
+        .iter()
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `path` is one of the app's own saved images directly inside `dir`: named as `save`
+/// names them, and a file, not a link (M2.4). Nothing else may be deleted, so a path with
+/// `..`, one in another folder, or a copied file never is.
+fn own_file(dir: &Path, path: &Path) -> bool {
+    let named = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(own_name);
+    let inside = path.parent() == Some(dir);
+    let plain = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file());
+    named && inside && plain
+}
+
+/// Removes a saved image the page no longer needs (M2.4). One already gone is not an error;
+/// any other path is refused.
+pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
+    if !path.exists() && fs::symlink_metadata(path).is_err() {
+        return Ok(());
+    }
+    if !own_file(dir, path) {
+        return Err("not-pasted".into());
+    }
+    fs::remove_file(path).map_err(|e| e.to_string())
+}
+
+/// Removes every saved image left in `dir`, at startup: the upload queue does not survive a
+/// restart or a workspace switch, so none can be retried (M2.4). Anything else is left, and a
+/// file that cannot be removed is tried again next time.
+pub fn clear(dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| own_file(dir, path) && fs::remove_file(path).is_ok())
+        .count()
+}
+
+/// Removes a saved image in the active workspace's `pasted` folder: after Cancel, an upload
+/// that can no longer be retried, or an image no page took (M2.4).
+#[tauri::command]
+pub fn remove_pasted_image(
+    data: tauri::State<'_, crate::db::AppData>,
+    path: String,
+) -> Result<(), String> {
+    remove(&pasted_dir(&data.dir), Path::new(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,6 +509,84 @@ mod tests {
             decode(Encoded::Png(vec![0; MAX_ENCODED + 1])).unwrap_err(),
             ImageError::TooLarge
         );
+    }
+
+    #[test]
+    fn only_names_it_gives_are_its_own() {
+        for name in [
+            "1765200000000-0.png",
+            "1-12.png",
+            "1765200000000-3.png.part",
+        ] {
+            assert!(own_name(name), "{name}");
+        }
+        for name in [
+            "photo.png",
+            "1-0.jpg",
+            "-0.png",
+            "1-.png",
+            "1-0.png.bak",
+            "1-0-0.png",
+            "a1-0.png",
+        ] {
+            assert!(!own_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn removes_only_its_own_files_inside_the_folder() {
+        let root = Folder::new("remove");
+        let dir = root.0.join(PASTED_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let own = dir.join("1-0.png");
+        fs::write(&own, b"x").unwrap();
+        let copied = dir.join("photo.png");
+        fs::write(&copied, b"x").unwrap();
+        let outside = root.0.join("2-0.png");
+        fs::write(&outside, b"x").unwrap();
+        let sideways = dir.join("..").join("2-0.png");
+
+        assert_eq!(remove(&dir, &copied), Err("not-pasted".into()));
+        assert_eq!(remove(&dir, &outside), Err("not-pasted".into()));
+        assert_eq!(remove(&dir, &sideways), Err("not-pasted".into()));
+        assert!(copied.exists() && outside.exists());
+        assert_eq!(remove(&dir, &own), Ok(()));
+        assert!(!own.exists());
+        // Already gone.
+        assert_eq!(remove(&dir, &own), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_follows_or_removes_a_link() {
+        let root = Folder::new("link");
+        let dir = root.0.join(PASTED_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let target = root.0.join("kept.png");
+        fs::write(&target, b"x").unwrap();
+        let link = dir.join("1-0.png");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert_eq!(remove(&dir, &link), Err("not-pasted".into()));
+        assert_eq!(clear(&dir), 0);
+        assert!(target.exists() && fs::symlink_metadata(&link).is_ok());
+    }
+
+    #[test]
+    fn startup_clears_its_own_files_and_nothing_else() {
+        let root = Folder::new("clear");
+        let dir = root.0.join(PASTED_DIR);
+        fs::create_dir_all(dir.join("9-9.png")).unwrap();
+        for name in ["1-0.png", "2-1.png.part", "notes.txt"] {
+            fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(clear(&dir), 2);
+        let mut left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["9-9.png", "notes.txt"]);
+        assert_eq!(clear(&root.0.join("missing")), 0);
     }
 
     #[test]

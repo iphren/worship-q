@@ -206,20 +206,31 @@ pub fn clipboard_files(window: tauri::WebviewWindow) -> Result<CopiedFiles, Stri
 }
 
 /// Saves an image read from the clipboard, off the main thread; nothing when there was none.
+/// The page may then show that one file as its thumbnail, and no other in the folder (M2.3).
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 async fn save_image(
+    window: &tauri::WebviewWindow,
     encoded: Option<pasted_image::Encoded>,
     data_dir: std::path::PathBuf,
 ) -> Result<Option<SavedImage>, String> {
+    use tauri::Manager;
     let Some(encoded) = encoded else {
         return Ok(None);
     };
     let dir = pasted_image::pasted_dir(&data_dir);
-    tauri::async_runtime::spawn_blocking(move || pasted_image::save(encoded, &dir))
+    let saved = tauri::async_runtime::spawn_blocking(move || pasted_image::save(encoded, &dir))
         .await
         .map_err(|e| e.to_string())?
-        .map(Some)
-        .map_err(|e| e.code())
+        .map_err(|e| e.code())?;
+    if let Err(e) = window
+        .app_handle()
+        .asset_protocol_scope()
+        .allow_file(&saved.path)
+    {
+        let _ = std::fs::remove_file(&saved.path);
+        return Err(format!("failed:{e}"));
+    }
+    Ok(Some(saved))
 }
 
 /// Saves a copied image as a PNG in the workspace's `pasted` folder, when there are no copied
@@ -241,7 +252,7 @@ pub async fn clipboard_image(
         })
         .map_err(|e| e.to_string())?;
     let encoded = answer.recv().map_err(|e| e.to_string())?;
-    save_image(encoded, data.dir.clone()).await
+    save_image(&window, encoded, data.dir.clone()).await
 }
 
 /// Saves a copied image as a PNG, as on macOS. Windows reads on a thread of its own, sharing
@@ -259,7 +270,7 @@ pub async fn clipboard_image(
     let encoded = reads
         .run(READ_LIMIT, win::image)
         .map_err(|e| e.code().to_string())?;
-    save_image(encoded, data.dir.clone()).await
+    save_image(&window, encoded, data.dir.clone()).await
 }
 
 /// Other systems cannot read copied images.

@@ -655,6 +655,19 @@ export const desktop = {
     'Another app is using the clipboard, so the copied files could not be read. Try again, or use Add media.',
   'paste.error.slow':
     'The copied files could not be read in time. Try again in a moment, or use Add media.',
+  'paste.imageName': 'Pasted image {date} {time}',
+  'paste.imageNameLabel': 'Name',
+  'paste.imageNameEmpty': 'Type a name for the image.',
+  'paste.imageSize': '{width} × {height} pixels',
+  'paste.addImage': 'Add image',
+  'paste.error.imageTooLarge': 'The copied image is too large: it has more than 100 megapixels.',
+  'paste.error.imageUnreadable':
+    'The copied image could not be read. Save it as a file, then use Add media.',
+  'paste.error.imageFailed': 'The copied image could not be saved: {message}',
+  'paste.error.imageLocked':
+    'Another app is using the clipboard, so the copied image could not be read. Try again in a moment.',
+  'paste.error.imageSlow':
+    'The copied image could not be read in time. Try again, or save it as a file and use Add media.',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': 'slide deck',

@@ -122,6 +122,8 @@ pub fn run() {
             fs::create_dir_all(dir.join(media::VIDEOS_DIR))?;
             app.asset_protocol_scope()
                 .allow_directory(dir.join(media::VIDEOS_DIR), true)?;
+            // Pasted images left from before: their uploads cannot be retried (M2.4).
+            pasted_image::clear(&pasted_image::pasted_dir(&dir));
             app.manage(db::AppData::open(dir)?);
             #[cfg(desktop)]
             {
@@ -265,6 +267,7 @@ pub fn run() {
             firewall::firewall_allow,
             clipboard::clipboard_files,
             clipboard::clipboard_image,
+            pasted_image::remove_pasted_image,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,

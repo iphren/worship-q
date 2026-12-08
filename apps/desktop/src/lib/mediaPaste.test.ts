@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CopiedFiles } from '../platform/native';
+import type { CopiedFiles, SavedImage } from '../platform/native';
 import {
   MediaPaste,
   isTextField,
@@ -166,7 +166,10 @@ describe('pasteResult', () => {
 function setup(options: { windows?: boolean } = {}) {
   let dialog = false;
   const reads: { resolve(files: CopiedFiles): void; reject(error: Error): void }[] = [];
+  const images: { resolve(image: SavedImage | null): void; reject(error: Error): void }[] = [];
+  const discarded: string[] = [];
   const timers: (() => void)[] = [];
+  const limits: number[] = [];
   const paste = new MediaPaste({
     windows: options.windows ?? false,
     dialogOpen: () => dialog,
@@ -174,8 +177,14 @@ function setup(options: { windows?: boolean } = {}) {
       new Promise<CopiedFiles>((resolve, reject) => {
         reads.push({ resolve, reject });
       }),
-    wait: (_ms, done) => {
+    readImage: () =>
+      new Promise<SavedImage | null>((resolve, reject) => {
+        images.push({ resolve, reject });
+      }),
+    discard: (path) => discarded.push(path),
+    wait: (ms, done) => {
       timers.push(done);
+      limits.push(ms);
       return () => undefined;
     },
   });
@@ -193,6 +202,9 @@ function setup(options: { windows?: boolean } = {}) {
   return {
     paste,
     reads,
+    images,
+    discarded,
+    limits,
     timers,
     received,
     target,
@@ -262,6 +274,11 @@ describe('MediaPaste', () => {
     expect(t.event(['text/uri-list'], FIELD)).not.toHaveBeenCalled();
     expect(t.reads).toHaveLength(1);
     t.reads[0]!.resolve({ paths: [], withoutPath: 0 });
+    await t.settle();
+    // Still reading: with no files, an image is looked for.
+    t.event(['Files']);
+    expect(t.reads).toHaveLength(1);
+    t.images[0]!.resolve(null);
     await t.settle();
     t.event(['Files']);
     expect(t.reads).toHaveLength(2);
@@ -351,5 +368,140 @@ describe('MediaPaste', () => {
     // The next paste is read; the native core says whether it is still busy.
     t.event(['Files']);
     expect(t.reads).toHaveLength(2);
+  });
+});
+
+describe('pasting a copied image (M2.3, C9)', () => {
+  const IMAGE: SavedImage = { path: '/data/pasted/1-0.png', bytes: 1000, width: 64, height: 48 };
+  const none = { paths: [], withoutPath: 0 };
+
+  it('looks for an image only when no files were copied, and hands it to the page', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    expect(t.images).toHaveLength(0);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(1);
+    t.images[0]!.resolve(IMAGE);
+    await t.settle();
+    expect(t.received).toEqual([{ kind: 'image', image: IMAGE }]);
+  });
+
+  it('uses copied files before an image', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    t.reads[0]!.resolve({ paths: ['/a.png'], withoutPath: 0 });
+    await t.settle();
+    expect(t.images).toHaveLength(0);
+    expect(t.received[0]?.kind).toBe('files');
+  });
+
+  it('says nothing when there is no image either', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    t.images[0]!.resolve(null);
+    await t.settle();
+    expect(t.received).toEqual([]);
+  });
+
+  it('opens an image with text or HTML beside it outside fields, but pastes it as usual in one', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    expect(t.event(['Files', 'text/html'], FIELD)).not.toHaveBeenCalled();
+    expect(t.reads).toHaveLength(0);
+    expect(t.event(['Files', 'text/html'])).not.toHaveBeenCalled();
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(1);
+  });
+
+  it('opens an image with nothing beside it in a field too, typing nothing', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    expect(t.event(['Files'], FIELD)).toHaveBeenCalledOnce();
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(1);
+  });
+
+  it('never looks for an image behind a lone text/uri-list', async () => {
+    const t = setup({ windows: true });
+    t.paste.register(t.target());
+    t.event(['text/uri-list']);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(0);
+  });
+
+  it('passes on why an image could not be saved', async () => {
+    const cases: [string, PasteResult | null][] = [
+      ['image-too-large', { kind: 'error', error: 'image-too-large' }],
+      ['image-unreadable', { kind: 'error', error: 'image-unreadable' }],
+      ['unreadable', { kind: 'error', error: 'image-unreadable' }],
+      [
+        'failed:No space left on device',
+        { kind: 'error', error: 'image-failed', detail: 'No space left on device' },
+      ],
+      ['locked', { kind: 'error', error: 'image-locked' }],
+      ['busy', { kind: 'error', error: 'image-slow' }],
+      ['timed-out', { kind: 'error', error: 'image-slow' }],
+      ['not-main', null],
+    ];
+    for (const [code, expected] of cases) {
+      const t = setup();
+      t.paste.register(t.target());
+      t.event(['Files']);
+      t.reads[0]!.resolve(none);
+      await t.settle();
+      t.images[0]!.reject(new Error(code));
+      await t.settle();
+      expect(t.received).toEqual(expected ? [expected] : []);
+    }
+  });
+
+  it('gives saving an image longer, and removes an image that comes too late', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.limits[1]).toBeGreaterThan(t.limits[0]!);
+    t.timers[1]!();
+    await t.settle();
+    expect(t.received).toEqual([{ kind: 'error', error: 'image-slow' }]);
+    t.images[0]!.resolve(IMAGE);
+    await t.settle();
+    expect(t.discarded).toEqual([IMAGE.path]);
+    expect(t.received).toHaveLength(1);
+  });
+
+  it('removes an image that arrives after the destination changed', async () => {
+    const t = setup();
+    const remove = t.paste.register(t.target('calendar 2026-12-06'));
+    t.event(['Files']);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    remove();
+    t.images[0]!.resolve(IMAGE);
+    await t.settle();
+    expect(t.received).toEqual([]);
+    expect(t.discarded).toEqual([IMAGE.path]);
+  });
+
+  it('removes an image that arrives once a dialog has opened', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    t.openDialog();
+    t.images[0]!.resolve(IMAGE);
+    await t.settle();
+    expect(t.discarded).toEqual([IMAGE.path]);
   });
 });

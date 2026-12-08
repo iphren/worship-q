@@ -7,6 +7,9 @@ import {
   addOnce,
   addPasted,
   imageName,
+  imageReview,
+  namedReview,
+  suggestedImageName,
   prepareReview,
   reviewFile,
   type Review,
@@ -306,5 +309,67 @@ describe('the name chosen for a pasted image (M2.2)', () => {
     const name = imageName('诗'.repeat(300))!;
     expect(name).toBe(`${'诗'.repeat(100)}.png`);
     expect(imageName(`${'a'.repeat(99)} b`)).toBe(`${'a'.repeat(99)}.png`);
+  });
+});
+
+describe('reviewing a pasted image (M2.3)', () => {
+  const IMAGE = { path: '/data/pasted/1-0.png', bytes: 2 * MB, width: 1920, height: 1080 };
+
+  it('lists the saved image under a suggested name, with its size and pixel size', () => {
+    const review = imageReview(IMAGE, CHURCH, 'Pasted image 2026-12-08 10.42');
+    expect(review).toEqual({
+      files: [
+        {
+          path: IMAGE.path,
+          name: 'Pasted image 2026-12-08 10.42',
+          kind: 'image',
+          bytes: 2 * MB,
+          problem: null,
+        },
+      ],
+      unreadable: 0,
+      image: { width: 1920, height: 1080 },
+    });
+  });
+
+  it("gives the queue's reason when an image cannot be added", () => {
+    const big = { ...IMAGE, bytes: 30 * MB };
+    expect(imageReview(big, CHURCH, 'x').files[0]!.problem).toBe(
+      queueProblem('image', big.path, big.bytes, CHURCH),
+    );
+  });
+
+  it('can be added only with a name that can be used', () => {
+    const review = imageReview(IMAGE, CHURCH, 'x');
+    expect(namedReview(review, '  主日 / 敬拜 ')?.files[0]!.name).toBe('主日 敬拜.png');
+    expect(namedReview(review, '   ')).toBeNull();
+    expect(namedReview({ ...review, files: [] }, 'x')).toBeNull();
+  });
+
+  it('queues the image under its chosen name, never moving the file', async () => {
+    const queued: unknown[] = [];
+    const review = namedReview(imageReview(IMAGE, CHURCH, 'x'), 'Welcome')!;
+    const outcome = await addPasted(review, {
+      destinationProblem: () => null,
+      // Checked again by its path, which has the saved file's own name.
+      recheck: async (paths) =>
+        paths.map((path) => ({
+          path,
+          name: '1-0.png',
+          kind: 'image' as const,
+          bytes: MB,
+          problem: null,
+        })),
+      queue: (files) => queued.push(...files),
+    });
+    expect(outcome).toEqual({ kind: 'queued', count: 1 });
+    expect(queued).toEqual([{ path: IMAGE.path, name: 'Welcome.png', temporary: true }]);
+  });
+
+  it('suggests a name from the time, with no colons', () => {
+    const name = suggestedImageName(new Date(2026, 10, 30, 9, 5));
+    expect(name).toBe(t('paste.imageName', { date: '2026-11-30', time: '09.05' }));
+    expect(name).not.toContain(':');
+    expect(imageName(name)).toBe(`${name}.png`);
   });
 });

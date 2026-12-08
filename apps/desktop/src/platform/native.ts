@@ -192,6 +192,13 @@ export const native = {
       throw new Error(String(error), { cause: error });
     }
   },
+  /**
+   * Removes a pasted image saved by `clipboardImage` once nothing needs it (M2.4). Only the
+   * app's own files in the workspace's `pasted` folder can be removed.
+   */
+  removePastedImage: (path: string) => invoke<void>('remove_pasted_image', { path }),
+  /** The URL to show a saved pasted image from; `clipboardImage` allowed only that file. */
+  pastedImageUrl: (path: string) => convertFileSrc(path),
   /** Applies an audio output to the slideshow window through its own script call (U24). */
   outputAudioSink: (sinkId: string) => invoke<void>('output_audio_sink', { sinkId }),
   /** Moves **Listen**'s element in the main window to the Monitor device (A11, L6). */

@@ -5,7 +5,7 @@
  * queue would refuse. Nothing is sent, converted or played to make the list.
  */
 import { t } from '@worship-q/i18n/desktop';
-import type { CopiedFiles, PastedFile } from '../platform/native';
+import type { CopiedFiles, PastedFile, SavedImage } from '../platform/native';
 import { baseName, mediaKindOf, type MediaKind } from './media';
 import { queueProblem, type QueueChecks, type QueuedFile } from './uploads';
 
@@ -25,6 +25,8 @@ export interface Review {
   files: ReviewFile[];
   /** Copied files with no path at all, which cannot be listed (C5). */
   unreadable: number;
+  /** A pasted image's pixel size: the one file is the image saved from the clipboard (C9). */
+  image?: { width: number; height: number };
 }
 
 /** The files **Add** would queue, in order. */
@@ -117,7 +119,16 @@ export async function addPasted(review: Review, deps: AddDeps): Promise<AddOutco
   }
   const after = deps.destinationProblem();
   if (after) return { kind: 'refused', reason: after };
-  deps.queue(fresh.map((file) => file.path));
+  // A pasted image keeps its chosen name, and the queue now owns its file (M2.4).
+  deps.queue(
+    review.image
+      ? fresh.map((file, index) => ({
+          path: file.path,
+          name: chosen[index]!.name,
+          temporary: true,
+        }))
+      : fresh.map((file) => file.path),
+  );
   return { kind: 'queued', count: fresh.length };
 }
 
@@ -141,6 +152,42 @@ export function addOnce(
       running = false;
     }
   };
+}
+
+/**
+ * The list for a pasted image (M2.3, C9): the saved PNG under a suggested name, with the
+ * queue's reason if it cannot be added. It is a PNG of a size the native core checked, so
+ * only the server's limits are left to check.
+ */
+export function imageReview(image: SavedImage, checks: QueueChecks, name: string): Review {
+  return {
+    files: [
+      {
+        path: image.path,
+        name,
+        kind: 'image',
+        bytes: image.bytes,
+        problem: queueProblem('image', image.path, image.bytes, checks),
+      },
+    ],
+    unreadable: 0,
+    image: { width: image.width, height: image.height },
+  };
+}
+
+/** The image's review under the name typed, made usable; null when it cannot be used. */
+export function namedReview(review: Review, typed: string): Review | null {
+  const name = imageName(typed);
+  const [file] = review.files;
+  if (!name || !file) return null;
+  return { ...review, files: [{ ...file, name }] };
+}
+
+/** The name suggested for a pasted image: the date and time, with no colons (C9). */
+export function suggestedImageName(now: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return t('paste.imageName', { date, time: `${two(now.getHours())}.${two(now.getMinutes())}` });
 }
 
 /** Characters Windows does not allow in a file name, and control characters. */

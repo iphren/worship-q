@@ -2,7 +2,8 @@
  * The check dialog for pasted files (media paste plan, M1.4; decisions C3–C6). It shows what
  * would be added, where, and why any file cannot be, before anything is queued. Cancel has
  * the focus when it opens, even with **Add** disabled, because Space and Enter are Live's
- * keys: pressing either out of habit closes the dialog and adds nothing.
+ * keys: pressing either out of habit closes the dialog and adds nothing. A pasted image is
+ * shown with a name that can be changed before adding (M2.3, C9).
  */
 import { formatDate, t, tp } from '@worship-q/i18n/desktop';
 import type { IsoDate } from '@worship-q/protocol';
@@ -11,17 +12,22 @@ import {
   addable,
   addOnce,
   addPasted,
+  namedReview,
   type AddDeps,
   type Review,
   type ReviewFile,
 } from '../app/mediaReview';
-import type { CopiedFiles } from '../platform/native';
+import { native, type CopiedFiles, type SavedImage } from '../platform/native';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import { diskSize } from './VideoCleanup';
 
 /** Where pasted files go: the end of a run sheet, or the library only (C1). */
 export type PasteDestination = { kind: 'library' } | { kind: 'runSheet'; date: IsoDate };
+
+/** What was pasted: copied files, or an image saved with the name first suggested (C9). */
+export type Pasted =
+  { kind: 'files'; copied: CopiedFiles } | { kind: 'image'; image: SavedImage; name: string };
 
 export type PasteDialogState =
   | { kind: 'checking' }
@@ -47,10 +53,14 @@ export interface PasteDialogView {
   canAdd: boolean;
 }
 
-/** What the dialog shows in each state, apart from the layout. */
+/**
+ * What the dialog shows in each state, apart from the layout. For an image, `typedName` is
+ * the name in its field: Add needs one that can be used.
+ */
 export function pasteDialogView(
   destination: PasteDestination,
   state: PasteDialogState,
+  typedName = '',
 ): PasteDialogView {
   const title =
     destination.kind === 'library'
@@ -68,6 +78,17 @@ export function pasteDialogView(
   const { review } = state;
   const count = addable(review).length;
   const notes: string[] = state.note ? [state.note] : [];
+  if (review.image) {
+    const named = namedReview(review, typedName) !== null;
+    if (!named) notes.push(t('paste.imageNameEmpty'));
+    return {
+      title,
+      files: review.files,
+      notes,
+      addLabel: t('paste.addImage'),
+      canAdd: count > 0 && named && !state.adding && !state.refused,
+    };
+  }
   if (review.unreadable > 0) notes.push(tp('paste.unreadable', review.unreadable));
   if (count === 0) notes.push(t('paste.nothingToAdd'));
   return {
@@ -81,20 +102,21 @@ export function pasteDialogView(
 
 export function MediaPasteDialog(props: {
   destination: PasteDestination;
-  copied: CopiedFiles;
-  /** Prepares the list (`prepareReview`); its reason shows if it fails. */
-  prepare(copied: CopiedFiles): Promise<Review>;
+  pasted: Pasted;
+  /** Prepares the list (`prepareReview`, `imageReview`); its reason shows if it fails. */
+  prepare(pasted: Pasted): Promise<Review>;
   /** Add's checks and the queue (M1.5). */
   add: AddDeps;
   /** The files were queued: the dialog closes. */
   onAdded(): void;
   onCancel(): void;
 }) {
-  const { copied, prepare } = props;
+  const { pasted, prepare } = props;
   const [state, setState] = useState<PasteDialogState>({ kind: 'checking' });
+  const [name, setName] = useState(pasted.kind === 'image' ? pasted.name : '');
   useEffect(() => {
     let open = true;
-    prepare(copied).then(
+    prepare(pasted).then(
       (review) => open && setState({ kind: 'ready', review }),
       (error: unknown) =>
         open &&
@@ -109,16 +131,19 @@ export function MediaPasteDialog(props: {
     return () => {
       open = false;
     };
-  }, [copied, prepare]);
+  }, [pasted, prepare]);
 
   const { add, onAdded } = props;
   // One per dialog, so Add pressed twice queues each file once.
   const addChecked = useMemo(() => addOnce((review) => addPasted(review, add)), [add]);
   const onAdd = async () => {
     if (state.kind !== 'ready') return;
+    // An image goes under the name typed, made usable.
+    const review = state.review.image ? namedReview(state.review, name) : state.review;
+    if (!review) return;
     setState({ ...state, adding: true, note: undefined });
     try {
-      const outcome = await addChecked(state.review);
+      const outcome = await addChecked(review);
       if (!outcome) return;
       if (outcome.kind === 'queued') return onAdded();
       setState(
@@ -131,7 +156,8 @@ export function MediaPasteDialog(props: {
     }
   };
 
-  const view = pasteDialogView(props.destination, state);
+  const view = pasteDialogView(props.destination, state, name);
+  const image = pasted.kind === 'image' ? pasted.image : null;
   return (
     <Dialog
       title={view.title}
@@ -147,19 +173,61 @@ export function MediaPasteDialog(props: {
         </>
       }
     >
-      {view.files.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {view.files.map((file, index) => (
-            <PastedRow key={index} file={file} />
-          ))}
-        </ul>
+      {image ? (
+        <PastedImage
+          image={image}
+          name={name}
+          onName={setName}
+          problem={view.files[0]?.problem ?? null}
+        />
+      ) : (
+        view.files.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {view.files.map((file, index) => (
+              <PastedRow key={index} file={file} />
+            ))}
+          </ul>
+        )
       )}
       {view.notes.map((note) => (
-        <p key={note} className={view.files.length > 0 ? 'mt-3' : undefined} role="status">
+        <p key={note} className={view.files.length > 0 || image ? 'mt-3' : undefined} role="status">
           {note}
         </p>
       ))}
     </Dialog>
+  );
+}
+
+/** The pasted image, its sizes, why it cannot be added if so, and its name (C9). */
+function PastedImage(props: {
+  image: SavedImage;
+  name: string;
+  onName(name: string): void;
+  problem: string | null;
+}) {
+  const { image } = props;
+  return (
+    <div className="flex flex-col gap-3">
+      <img
+        src={native.pastedImageUrl(image.path)}
+        alt=""
+        className="max-h-48 max-w-full self-start rounded border border-slate-700 bg-slate-800 object-contain"
+      />
+      <p className="text-xs text-slate-400">
+        {t('paste.imageSize', { width: image.width, height: image.height })} ·{' '}
+        {diskSize(image.bytes)}
+      </p>
+      {props.problem && <p className="text-sm text-slate-400">{props.problem}</p>}
+      <label className="block">
+        <span className="label">{t('paste.imageNameLabel')}</span>
+        <input
+          className="field"
+          value={props.name}
+          spellCheck={false}
+          onChange={(event) => props.onName(event.target.value)}
+        />
+      </label>
+    </div>
   );
 }
 

@@ -608,6 +608,16 @@ export const desktop: Record<DesktopKey, string> = {
   'paste.error.locked':
     '另一个应用正在使用剪贴板，所以无法读取复制的文件。请再试一次，或用“添加媒体”。',
   'paste.error.slow': '未能及时读取复制的文件。请稍后再试，或用“添加媒体”。',
+  'paste.imageName': '粘贴的图片 {date} {time}',
+  'paste.imageNameLabel': '名称',
+  'paste.imageNameEmpty': '请输入图片名称。',
+  'paste.imageSize': '{width} × {height} 像素',
+  'paste.addImage': '添加图片',
+  'paste.error.imageTooLarge': '复制的图片太大：超过 1 亿像素。',
+  'paste.error.imageUnreadable': '无法读取复制的图片。请先存为文件，再用“添加媒体”。',
+  'paste.error.imageFailed': '无法保存复制的图片：{message}',
+  'paste.error.imageLocked': '另一个应用正在使用剪贴板，无法读取复制的图片。请稍后再试。',
+  'paste.error.imageSlow': '未能及时读取复制的图片。请再试一次，或先存为文件，再用“添加媒体”。',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': '幻灯片',

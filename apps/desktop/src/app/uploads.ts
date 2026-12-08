@@ -52,8 +52,12 @@ export type UploadStage =
   /** Ready: the song made or updated; `note` when it could not go where it was aimed. */
   | { kind: 'done'; songId: string | null; note?: string };
 
-/** A file to queue: its path, or its path and the name it is sent and titled by. */
-export type QueuedFile = string | { readonly path: string; readonly name: string };
+/**
+ * A file to queue: its path, or its path and the name it is sent and titled by. A temporary
+ * one, a pasted image, is the queue's to remove once it can no longer be retried (M2.4).
+ */
+export type QueuedFile =
+  string | { readonly path: string; readonly name: string; readonly temporary?: boolean };
 
 export interface Upload {
   readonly id: string;
