@@ -52,10 +52,14 @@ export type UploadStage =
   /** Ready: the song made or updated; `note` when it could not go where it was aimed. */
   | { kind: 'done'; songId: string | null; note?: string };
 
+/** A file to queue: its path, or its path and the name it is sent and titled by. */
+export type QueuedFile = string | { readonly path: string; readonly name: string };
+
 export interface Upload {
   readonly id: string;
   /** The file chosen, as given. */
   readonly path: string;
+  /** The name it is sent under and titled by: the path's, or one chosen (M2.2). */
   readonly name: string;
   readonly kind: MediaKind;
   readonly target: UploadTarget;
@@ -252,21 +256,23 @@ export class MediaUploads {
 
   /**
    * Queues files for one target, in the order given. Files Worship Q cannot show are left
-   * out and returned, for one message naming them all.
+   * out and returned, for one message naming them all. A file is named by its path, unless
+   * it is given a name of its own, as a pasted image is (media paste M2.2).
    */
-  add(paths: readonly string[], target: UploadTarget): { added: Upload[]; refused: string[] } {
+  add(files: readonly QueuedFile[], target: UploadTarget): { added: Upload[]; refused: string[] } {
     const added: Upload[] = [];
     const refused: string[] = [];
-    for (const path of paths) {
+    for (const file of files) {
+      const { path, name } = typeof file === 'string' ? { path: file, name: baseName(file) } : file;
       const kind = mediaKindOf(path);
       if (!kind) {
-        refused.push(baseName(path));
+        refused.push(name);
         continue;
       }
       const upload: Upload = {
         id: this.deps.newId(),
         path,
-        name: baseName(path),
+        name,
         kind,
         target,
         stage: { kind: 'waiting' },

@@ -7,7 +7,7 @@
 import { t } from '@worship-q/i18n/desktop';
 import type { CopiedFiles, PastedFile } from '../platform/native';
 import { baseName, mediaKindOf, type MediaKind } from './media';
-import { queueProblem, type QueueChecks } from './uploads';
+import { queueProblem, type QueueChecks, type QueuedFile } from './uploads';
 
 export interface ReviewFile {
   /** The path to add: on Windows, made long again where it could be. */
@@ -88,7 +88,7 @@ export interface AddDeps {
   /** The files checked again, in the order given, asking the server what it takes. */
   recheck(paths: readonly string[]): Promise<ReviewFile[]>;
   /** Queues the paths for the original destination, without asking the server again. */
-  queue(paths: readonly string[]): void;
+  queue(files: readonly QueuedFile[]): void;
 }
 
 export type AddOutcome =
@@ -141,4 +141,30 @@ export function addOnce(
       running = false;
     }
   };
+}
+
+/** Characters Windows does not allow in a file name, and control characters. */
+// eslint-disable-next-line no-control-regex
+const NOT_ALLOWED = /[<>:"/\\|?*\u0000-\u001f\u007f]/g;
+/** Names Windows reserves, with or without an extension. */
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|$)/i;
+/** The longest name kept before `.png`, in characters. */
+const NAME_LIMIT = 100;
+
+/**
+ * The name a pasted image is sent, titled and downloaded by, from the one typed (M2.2, C9):
+ * trimmed, without characters or names Windows does not allow, at most 100 characters, and
+ * ending in one `.png`. Null when nothing is left.
+ */
+export function imageName(chosen: string): string | null {
+  const tidy = (name: string) =>
+    name
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[. ]+$/, '');
+  let stem = tidy(chosen.normalize('NFC').replace(NOT_ALLOWED, ' '));
+  if (stem.toLowerCase().endsWith('.png')) stem = tidy(stem.slice(0, -4));
+  stem = tidy(Array.from(stem).slice(0, NAME_LIMIT).join(''));
+  if (!stem) return null;
+  return `${stem.replace(RESERVED, '$1_')}.png`;
 }

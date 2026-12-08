@@ -72,7 +72,13 @@ import { BibleClient, BibleRequestError, workspaceVersions, type BibleServer } f
 import { forgetToken, keychainAccount, protectToken } from './credentials';
 import { deckIdOf, originalSource, probeVideo } from './mediaFiles';
 import { mediaKindOf, mediaOffer, type MediaOffer } from './media';
-import { MediaUploads, type QueueChecks, type UploadDeps, type UploadTarget } from './uploads';
+import {
+  MediaUploads,
+  type QueueChecks,
+  type QueuedFile,
+  type UploadDeps,
+  type UploadTarget,
+} from './uploads';
 import { VideoCache, type VideoCacheDeps } from './videoCache';
 import { LanHost, LanTransport, type KnownPeer } from './lan';
 import { AudioListen } from './audioListen';
@@ -1262,8 +1268,8 @@ export class CloudController {
    * Queues pasted files that were checked, without asking the server again: `pasteChecks`
    * has just asked (media paste plan, M1.5, C7).
    */
-  queuePasted(paths: readonly string[], target: UploadTarget): void {
-    this.uploads.add(paths, target);
+  queuePasted(files: readonly QueuedFile[], target: UploadTarget): void {
+    this.uploads.add(files, target);
   }
 
   /**

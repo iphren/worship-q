@@ -6,6 +6,7 @@ import {
   addable,
   addOnce,
   addPasted,
+  imageName,
   prepareReview,
   reviewFile,
   type Review,
@@ -271,5 +272,39 @@ describe('addOnce', () => {
     expect((await add(listed))?.kind).toBe('refused');
     expect((await add(listed))?.kind).toBe('queued');
     expect(await add(listed)).toBeNull();
+  });
+});
+
+describe('the name chosen for a pasted image (M2.2)', () => {
+  it('keeps Chinese names and adds .png', () => {
+    expect(imageName('主日 敬拜')).toBe('主日 敬拜.png');
+    expect(imageName('Pasted image 2026-11-30 10.42')).toBe('Pasted image 2026-11-30 10.42.png');
+  });
+
+  it('does not add .png twice', () => {
+    expect(imageName('Welcome.png')).toBe('Welcome.png');
+    expect(imageName('Welcome.PNG ')).toBe('Welcome.png');
+  });
+
+  it('replaces characters Windows does not allow, and trims', () => {
+    expect(imageName('  a/b\\c:d*e?f"g<h>i|j\u0007k  ')).toBe('a b c d e f g h i j k.png');
+    expect(imageName('ends with dots...')).toBe('ends with dots.png');
+  });
+
+  it('changes names Windows reserves', () => {
+    expect(imageName('CON')).toBe('CON_.png');
+    expect(imageName('lpt1')).toBe('lpt1_.png');
+    expect(imageName('con.notes')).toBe('con_.notes.png');
+    expect(imageName('Console')).toBe('Console.png');
+  });
+
+  it('refuses an empty name', () => {
+    for (const name of ['', '   ', '.png', ' / ', '...']) expect(imageName(name)).toBeNull();
+  });
+
+  it('shortens a very long name, by characters', () => {
+    const name = imageName('诗'.repeat(300))!;
+    expect(name).toBe(`${'诗'.repeat(100)}.png`);
+    expect(imageName(`${'a'.repeat(99)} b`)).toBe(`${'a'.repeat(99)}.png`);
   });
 });

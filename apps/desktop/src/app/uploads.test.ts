@@ -446,6 +446,38 @@ describe('the upload queue (U15, U16)', () => {
   });
 });
 
+describe('a chosen name apart from the file (media paste M2.2)', () => {
+  const pasted = { path: '/data/pasted/1765200000000-0.png', name: '主日 敬拜.png' };
+
+  it('sends, titles and keeps the original under the chosen name', async () => {
+    const h = harness();
+    const [upload] = h.uploads.add([pasted], { kind: 'library' }).added;
+    expect([upload!.path, upload!.name, upload!.kind]).toEqual([pasted.path, pasted.name, 'image']);
+    await flush();
+    expect([h.sending[0]!.source, h.sending[0]!.name]).toEqual([pasted.path, '主日 敬拜.png']);
+    await h.complete(deckAnswer('主日 敬拜.png', 'image'));
+    const done = h.uploads.list[0]!.stage as { kind: 'done'; songId: string };
+    expect(h.songs.get(done.songId)!.title).toBe('主日 敬拜');
+  });
+
+  it('keeps the chosen name for Try again', async () => {
+    const h = harness();
+    const { added } = h.uploads.add([pasted], { kind: 'library' });
+    await flush();
+    h.sending[0]!.reject(new Error('connection-closed'));
+    await flush();
+    h.uploads.retry(added[0]!.id);
+    await flush();
+    expect([h.sending[1]!.source, h.sending[1]!.name]).toEqual([pasted.path, '主日 敬拜.png']);
+  });
+
+  it('leaves a file added by its path named by its path', () => {
+    const h = harness();
+    const [upload] = h.uploads.add(['C:\\Songs\\Photo.jpg'], { kind: 'library' }).added;
+    expect([upload!.path, upload!.name]).toEqual(['C:\\Songs\\Photo.jpg', 'Photo.jpg']);
+  });
+});
+
 describe('placing uploads in a run sheet (U16, U17)', () => {
   const date = '2026-11-08';
 
