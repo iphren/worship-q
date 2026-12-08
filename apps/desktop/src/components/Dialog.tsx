@@ -1,5 +1,17 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@worship-q/i18n/desktop';
+
+/**
+ * Whether Escape closes this dialog: only the one on top, as the others are behind it, and
+ * not when a field or menu inside it already used the key (it calls `preventDefault`).
+ */
+export function closesOnEscape(
+  event: { key: string; defaultPrevented: boolean },
+  self: unknown,
+  open: readonly unknown[],
+): boolean {
+  return event.key === 'Escape' && !event.defaultPrevented && open.at(-1) === self;
+}
 
 export function Dialog(props: {
   title: string;
@@ -15,19 +27,23 @@ export function Dialog(props: {
   wide?: boolean;
 }) {
   const { onClose } = props;
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // After the page's own handlers, so a field or menu inside can use Escape first. Open
+    // dialogs are in document order: one opened from another is inside it or after it.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
+      const open = [...document.querySelectorAll('[data-dialog]')];
+      if (!closesOnEscape(event, root.current, open)) return;
+      event.preventDefault();
+      onClose();
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return (
     <div
+      ref={root}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
       data-dialog
     >
