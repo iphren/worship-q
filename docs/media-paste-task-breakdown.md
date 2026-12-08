@@ -91,7 +91,7 @@ Throwaway code on a branch that is not merged, tried on real Macs and Windows PC
 
 **M1.3, 4 December 2026.** Built on the `media-paste-m1-3` branch, not yet merged, and not yet used by any page. The native check is in its own file, `pasted_files.rs`, rather than `media.rs`. Each file is looked up on a thread of its own with a 2 s limit; one still stuck after it is listed as one that cannot be read, and is counted until it ends. While four are stuck, across pastes, no more checks start and the rest are listed the same way, at once. Only the file system's record is read, never the contents. On Windows, a path with `~` is made long again in the same check, with `\\?\` added for one over 260 characters, and kept as it was if that fails. The queue's checks before sending are now one function, `queueProblem`, used by both the queue and the list, and `Cloud.pasteChecks` asks the server what it takes as `addMedia` does. Two messages were added in all three languages: a folder, and a file that could not be read in time. The Rust tests pass on the Mac, and the Windows code and its tests type-check and pass Clippy from the Mac, **but the Windows tests have not run**: a short path, a missing one and one over 260 characters. A real slow or disconnected drive, and online-only files, have not been tried.
 
-**Left for Windows.** The project owner has no Windows PC until about 11 December 2026, so from 4 December M1 goes on with checks on the Mac only. Before M1.7's walkthrough, on Windows:
+**Left for Windows.** The project owner has no Windows PC until 14 December 2026 (first thought to be about 11 December), so from 4 December M1 goes on with checks on the Mac only. Before M1.7's walkthrough, on Windows:
 
 - **M1.3's tests:** `cargo test --lib pasted_files` in `apps/desktop/src-tauri`, with a short path made long again, a missing short path kept as it was, and a path over 260 characters.
 - **M1.2 by hand:** copied files pasted in a field and on the page type nothing. Text, and Word and Excel copies, paste as usual. Links from several browsers, and from apps that give only `text/uri-list`, go into fields as usual. Copied files with a locked clipboard type nothing in a field.
@@ -119,6 +119,31 @@ Starts only after M1 is accepted and M0.3 has chosen the image formats.
 | M2.5 | Update the three volunteer guides and the acceptance record for images. Walk through §4.4 on macOS and Windows | as M1.7 | M2.4 | Manual: §4.4 | Each case passes or is fixed |
 
 **Milestone done:** a screenshot can be pasted, checked, named and added without saving it as a file first, and its temporary file is removed as M2.4 says.
+
+**Starting M2, 8 December 2026.** The project owner asked to leave M1's remaining checks and start M2, so that the whole feature can be tried on Windows from 14 December 2026, then opened as one pull request and merged after its checks. M2 is built on the `media-paste-m2` branch, which starts from `media-paste-m1-6`. M0.3 had not chosen the image formats, so these choices were made while building M2. **They are proposed, not yet agreed:**
+
+- **Formats.** On macOS, PNG if the pasteboard has it, else TIFF: the screenshot in M0.3 gave only TIFF. On Windows, the registered `PNG` format if it is listed, as it keeps transparency, else `CF_DIBV5` alone, which Windows also makes from other bitmaps. Never both, as each copy costs memory (M0.3).
+- **Memory.** No way was found to limit memory before the clipboard's copy: macOS hands over the whole encoded image, and Windows has the copying app make it first. So the encoded size is checked first (420 MB, about a 100-megapixel bitmap), then the pixel size from the header (U13's 100 megapixels), before decoding. The decoder is then held to that size, so a damaged header cannot make it take more.
+- **Crate.** The `image` crate the app already had, with `png`, `tiff` and `bmp` added to `jpeg`. A Windows bitmap is given a 14-byte file header and read as a BMP. No other crate.
+- **Saving.** A PNG, named by the time and a count, in the workspace's own `pasted` folder, written to a `.part` file and then renamed, so no partial PNG is ever left. Only its path, size and pixel size go to the page.
+
+**M2.1, 8 December 2026.** `clipboard_image` reads an image only when the page asks, after `clipboard_files` found no files, so files always come first (C9). On macOS it reads on the main thread, as for files; on Windows, on a thread of its own under the same one-read limit, closing the clipboard before decoding. The code is in `pasted_image.rs`. Its Rust tests and the Mac tests on private pasteboards pass: transparency in PNG, TIFF and a 32-bit `CF_DIBV5`; a 24-bit bitmap; damaged and oversized images; a folder that cannot be written; and the folder deleted with the first workspace. The Windows code type-checks and passes Clippy from the Mac; **its Windows tests have not run.**
+
+**M2.2, 8 December 2026.** The queue takes a path with a name of its own, which it sends, titles and keeps for **Download original** and **Try again**. Files added by their path are named as before. `imageName` makes a typed name usable: characters and names Windows does not allow are replaced, it is cut to 100 characters, it ends in one `.png`, and an empty one is refused.
+
+**M2.3, 8 December 2026.** With no copied files, a paste with `Files` asks for an image. Pasting an image has a 15 s limit, longer than for files, as a large one takes time to decode and save. C9's rule needed no new check: an image with text or HTML beside it is `files-with-text`, which is read only outside fields. The dialog shows the image, its pixel and file sizes, any reason it cannot be added, and a **Name** field with a suggested name such as "Pasted image 2026-12-08 10.42". **Add image** needs a name that can be used. Cancel still has the focus when it opens. Only the saved PNG is allowed through the asset protocol, by the native core, once it is saved. Ten strings were added in all three languages; an image that cannot be read has its own messages, not copied files'.
+
+**M2.4, 8 December 2026.** The page owns a saved image until **Add**: it is removed on Cancel, when its page goes away, and when a late result is dropped or arrives after the page stopped waiting. Then the queue owns it, and removes it when the upload is done, cancelled, or dismissed after failing, and keeps it after a failure for **Try again**. A file that cannot be removed does not fail the upload. At startup, before any page opens, the active workspace's `pasted` folder is cleared; a workspace switch restarts the app, so this covers it too. `remove_pasted_image` removes only names the app gives, directly inside that folder, and never through a link. Rust tests cover `..`, other folders, copied files and links.
+
+**Not tried on the Mac yet:** a real image paste in the development build. The tests do not change the developer's clipboard, so every case in §4.4 waits for the project owner.
+
+**Left for Windows, from 14 December 2026.** Besides M1's list above:
+
+- **M2.1's tests:** `cargo test --lib clipboard pasted_image` in `apps/desktop/src-tauri`.
+- **Formats by hand:** a Win+Shift+S screenshot (`PNG`), Print Screen, a browser image with HTML, a copy from Photos (which may be a file, so the file is added), and Photoshop (no `PNG`, a 24-bit bitmap, so no transparency).
+- **Memory and time:** a large image, such as 8000 × 8000, and one over 100 megapixels, watching the app's memory and that the window does not freeze.
+- **Locked clipboard** while reading an image.
+- All of §4.4.
 
 ## 4. What the tests and walkthroughs must cover
 

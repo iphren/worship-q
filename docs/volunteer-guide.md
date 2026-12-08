@@ -94,6 +94,12 @@ every computer of the workspace.
   in the library, **Add** opens the Media tab. **Cancel**, Escape, Space and Enter close it
   and add nothing, so the slide never moves. If the files cannot be read, for example from a
   drive that has been disconnected, a message suggests **Add media…** instead.
+- **Paste a screenshot or a copied image too.** Copy an image from a browser or an image
+  editor, or take a screenshot to the clipboard, then paste it the same way. The window shows
+  the image with a name such as "Pasted image 2026-12-08 10.42", which you can change: it
+  becomes the item's title and the name **Download original** gives. Choose **Add image** to
+  add it. If you copied files as well, the files are added instead. In a text field, an image
+  copied with text, such as from a web page, pastes as usual.
 - **Two bars.** First a bar fills as the file is sent, with its percentage. Slides, PDFs and
   photos then show moving stripes while the server works on them. Videos are ready as soon as
   they are sent, or at once without a church server. In a run sheet the bars are on the item itself; in the library they
