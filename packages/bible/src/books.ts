@@ -1,6 +1,6 @@
 /**
  * The 66 books of the Protestant canon, by USFM code, in Bible order, with the names and
- * abbreviations volunteers type in English and Chinese (P1.1, B21).
+ * abbreviations volunteers type in English, Chinese and Swahili (P1.1, B21).
  */
 
 export type Testament = 'old' | 'new';
@@ -23,6 +23,10 @@ export interface Book {
   /** One- or two-character Chinese abbreviation, simplified: `可`, `林前`. */
   zhHansShort: string;
   zhHantShort: string;
+  /** Swahili name, as in the Neno and Union versions: `Yohana`, `1 Wakorintho`. */
+  sw: string;
+  /** Short Swahili form for grids: `Yn`, `1 Kor`. */
+  swShort: string;
   /** Further forms that name this book: abbreviations and other spellings. */
   aliases: string[];
 }
@@ -198,6 +202,76 @@ const NEW: [BookGroup, Row[]][] = [
   ],
 ];
 
+/** Swahili names and short forms, with further Swahili spellings after `|`. */
+const SWAHILI: Record<string, [name: string, short: string, aliases?: string]> = {
+  GEN: ['Mwanzo', 'Mwa'],
+  EXO: ['Kutoka', 'Kut'],
+  LEV: ['Mambo ya Walawi', 'Law', 'Walawi'],
+  NUM: ['Hesabu', 'Hes'],
+  DEU: ['Kumbukumbu la Torati', 'Kum', 'Torati'],
+  JOS: ['Yoshua', 'Yos'],
+  JDG: ['Waamuzi', 'Amu'],
+  RUT: ['Ruthu', 'Rut'],
+  '1SA': ['1 Samweli', '1 Sam'],
+  '2SA': ['2 Samweli', '2 Sam'],
+  '1KI': ['1 Wafalme', '1 Fal'],
+  '2KI': ['2 Wafalme', '2 Fal'],
+  '1CH': ['1 Mambo ya Nyakati', '1 Nya'],
+  '2CH': ['2 Mambo ya Nyakati', '2 Nya'],
+  EZR: ['Ezra', 'Ezr'],
+  NEH: ['Nehemia', 'Neh'],
+  EST: ['Esta', 'Est'],
+  JOB: ['Ayubu', 'Ayu'],
+  PSA: ['Zaburi', 'Zab'],
+  PRO: ['Mithali', 'Mit'],
+  ECC: ['Mhubiri', 'Mhu'],
+  SNG: ['Wimbo Ulio Bora', 'Wim', 'Wimbo wa Sulemani'],
+  ISA: ['Isaya', 'Isa'],
+  JER: ['Yeremia', 'Yer'],
+  LAM: ['Maombolezo', 'Omb'],
+  EZK: ['Ezekieli', 'Eze'],
+  DAN: ['Danieli', 'Dan'],
+  HOS: ['Hosea', 'Hos'],
+  JOL: ['Yoeli', 'Yoe'],
+  AMO: ['Amosi', 'Amo'],
+  OBA: ['Obadia', 'Oba'],
+  JON: ['Yona', 'Yon'],
+  MIC: ['Mika', 'Mik'],
+  NAM: ['Nahumu', 'Nah'],
+  HAB: ['Habakuki', 'Hab'],
+  ZEP: ['Sefania', 'Sef'],
+  HAG: ['Hagai', 'Hag'],
+  ZEC: ['Zekaria', 'Zek'],
+  MAL: ['Malaki', 'Mal'],
+  MAT: ['Mathayo', 'Mt'],
+  MRK: ['Marko', 'Mk'],
+  LUK: ['Luka', 'Lk'],
+  JHN: ['Yohana', 'Yn', 'Yoh'],
+  ACT: ['Matendo ya Mitume', 'Mdo', 'Matendo'],
+  ROM: ['Warumi', 'Rum'],
+  '1CO': ['1 Wakorintho', '1 Kor'],
+  '2CO': ['2 Wakorintho', '2 Kor'],
+  GAL: ['Wagalatia', 'Gal'],
+  EPH: ['Waefeso', 'Efe'],
+  PHP: ['Wafilipi', 'Flp'],
+  COL: ['Wakolosai', 'Kol'],
+  '1TH': ['1 Wathesalonike', '1 The'],
+  '2TH': ['2 Wathesalonike', '2 The'],
+  '1TI': ['1 Timotheo', '1 Tim'],
+  '2TI': ['2 Timotheo', '2 Tim'],
+  TIT: ['Tito', 'Tit'],
+  PHM: ['Filemoni', 'Flm'],
+  HEB: ['Waebrania', 'Ebr', 'Wahebrania'],
+  JAS: ['Yakobo', 'Yak', 'Waraka wa Yakobo'],
+  '1PE': ['1 Petro', '1 Pet'],
+  '2PE': ['2 Petro', '2 Pet'],
+  '1JN': ['1 Yohana', '1 Yoh'],
+  '2JN': ['2 Yohana', '2 Yoh'],
+  '3JN': ['3 Yohana', '3 Yoh'],
+  JUD: ['Yuda', 'Yud', 'Waraka wa Yuda'],
+  REV: ['Ufunuo', 'Ufu', 'Ufunuo wa Yohana'],
+};
+
 const ROMAN = ['I', 'II', 'III'];
 const ORDINAL = ['First', 'Second', 'Third'];
 
@@ -213,7 +287,8 @@ function numbered(name: string, full: boolean): string[] {
 function build(testament: Testament, groups: [BookGroup, Row[]][]): Book[] {
   return groups.flatMap(([group, rows]) =>
     rows.map(([id, en, enShort, zhHans, zhHansShort, zhHant, zhHantShort, aliases]) => {
-      const extra = aliases.split('|').filter(Boolean);
+      const [sw, swShort, swAliases = ''] = SWAHILI[id]!;
+      const extra = [...aliases.split('|'), ...swAliases.split('|')].filter(Boolean);
       return {
         id,
         testament,
@@ -224,6 +299,8 @@ function build(testament: Testament, groups: [BookGroup, Row[]][]): Book[] {
         zhHansShort,
         zhHant,
         zhHantShort,
+        sw,
+        swShort,
         aliases: [...extra, ...numbered(en, true)],
       };
     }),
@@ -277,6 +354,8 @@ export function bookNames(book: Book): string[] {
     book.zhHansShort,
     book.zhHant,
     book.zhHantShort,
+    book.sw,
+    book.swShort,
     ...book.aliases,
   ];
 }
@@ -297,7 +376,7 @@ export const BUILT_IN_NAMES: ReadonlyMap<string, string> = (() => {
   return names;
 })();
 
-export type BibleLanguage = 'en' | 'zh-Hans' | 'zh-Hant';
+export type BibleLanguage = 'en' | 'zh-Hans' | 'zh-Hant' | 'sw';
 
 /** A book's name in a language. */
 export function bookName(id: string, language: BibleLanguage, short = false): string {
@@ -308,6 +387,8 @@ export function bookName(id: string, language: BibleLanguage, short = false): st
       return short ? book.zhHansShort : book.zhHans;
     case 'zh-Hant':
       return short ? book.zhHantShort : book.zhHant;
+    case 'sw':
+      return short ? book.swShort : book.sw;
     default:
       return short ? book.enShort : book.en;
   }

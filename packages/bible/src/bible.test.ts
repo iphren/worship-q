@@ -88,6 +88,26 @@ describe('references (P1.2)', () => {
     expect(formatReference(mark, 'zh-Hant')).toBe('馬可福音 15:5-6');
   });
 
+  it('formats and reads Swahili book names', () => {
+    expect(formatReference(verseReference('JHN', 3, 16, { verse: 17 }), 'sw')).toBe(
+      'Yohana 3:16–17',
+    );
+    expect(formatReference(chapterReference('PSA', 23), 'sw')).toBe('Zaburi 23');
+    expect(formatReference(verseReference('1CO', 13, 4), 'sw')).toBe('1 Wakorintho 13:4');
+    expect(parseReference('Yohana 3:16')).toMatchObject({ kind: 'reference' });
+    const names: [string, string][] = [
+      ['Mwanzo', 'GEN'],
+      ['Mambo ya Walawi', 'LEV'],
+      ['Matendo ya Mitume', 'ACT'],
+      ['1 Yohana', '1JN'],
+      ['Ufunuo', 'REV'],
+      ['Mdo', 'ACT'],
+    ];
+    for (const [name, book] of names) {
+      expect(BUILT_IN_NAMES.get(nameKey(name)), name).toBe(book);
+    }
+  });
+
   it('formats one verse, a whole chapter and a range across chapters', () => {
     expect(formatReference(verseReference('JHN', 3, 16))).toBe('John 3:16');
     expect(formatReference(chapterReference('PSA', 23))).toBe('Psalm 23');
@@ -603,6 +623,14 @@ describe('the catalogue (P1.8)', () => {
     for (const version of CATALOGUE) {
       if (version.language === 'zh-Hans') expect(version.credit).toMatch(/（简）$/);
       if (version.language === 'zh-Hant') expect(version.credit).toMatch(/（繁）$/);
+    }
+  });
+
+  it('offers Swahili versions that need no key', () => {
+    const swahili = CATALOGUE.filter((version) => version.language === 'sw');
+    expect(swahili.map((version) => version.id)).toEqual(['NEN', 'SWULB']);
+    for (const version of swahili) {
+      expect(version.providers.some((entry) => entry.provider === 'freeuse')).toBe(true);
     }
     expect(CATALOGUE.find((version) => version.id === 'NIVUK')!.credit).toBe('NIV (UK)');
   });

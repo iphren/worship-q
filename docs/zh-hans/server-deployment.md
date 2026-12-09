@@ -249,7 +249,7 @@ docker compose -f apps/server/compose.yaml exec worship-q \
 | YouVersion Platform | `WORSHIP_Q_YOUVERSION_KEY` | 在 developers.youversion.com 注册一个应用；在门户中接受每个出版方的许可（NIV 和当代译本是 Biblica，NASB 是 Lockman），否则那些译本会返回 403 | NIVUK、当代译本（CCB、CCBT）、中文标准译本（CSBS、CSBT）、BSB |
 | API.Bible | `WORSHIP_Q_API_BIBLE_KEY` | api.bible；Starter 方案整个教会每月可调用 5,000 次 | NKJV、NLT、KJV，以及作为后备的 NIVUK 和开放版当代译本 |
 | ESV API | `WORSHIP_Q_ESV_KEY` | api.esv.org | ESV |
-| Free Use Bible API | — | 不需要密钥 | 新标点和合本（CUNP-S、CUNP-T）、KJV、BSB，以及作为后备的当代译本和中文标准译本 |
+| Free Use Bible API | — | 不需要密钥 | 新标点和合本（CUNP-S、CUNP-T）、KJV、BSB、斯瓦希里语 Neno 和 Unlocked Literal Bible（NEN、SWULB），以及作为后备的当代译本和中文标准译本 |
 
 这些密钥属于教会，由教会为自己的使用注册，这是每个提供方条款的要求（见经文调研 §4）。把它们和其他设置一起写进 `.env`，然后重启服务器；日志会说明哪些密钥已设置，检查完成后还会说明哪些译本可用、通过哪个提供方。
 
