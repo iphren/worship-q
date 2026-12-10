@@ -35,6 +35,8 @@ export interface ConvertOptions {
   workDir: string;
   /** LibreOffice's settings folder, kept between conversions so it starts faster. */
   profileDir?: string;
+  /** More folders of fonts for the slides, such as the ones a church adds. */
+  fontDirs?: string[];
   maxWidth?: number;
   maxHeight?: number;
   jpegQuality?: number;
@@ -56,11 +58,22 @@ export interface ConvertedDeck {
 }
 
 /**
- * Chinese decks are mostly set in Windows fonts that are rarely installed elsewhere. Each is
- * replaced by a font of the same style (楷 by 楷, 宋 by 宋, 黑 by 黑) where one is installed,
- * which LibreOffice does not do by itself: it falls back to a sans-serif for all of them.
+ * Fonts that decks use but are rarely installed where they are converted, each with the
+ * fonts that stand in for it when it is missing. Without these, LibreOffice falls back to
+ * the system's sans-serif, which can be far wider and push text off the slide.
+ *
+ * Aptos, Office's default font since 2023, comes with Office, so servers rarely have it.
+ * Carlito (Calibri's widths) is the nearest free font: about 4% narrower in regular and 8%
+ * in bold, so text ends a little early rather than running over.
+ *
+ * Chinese decks are mostly set in Windows fonts. Each is replaced by a font of the same
+ * style (楷 by 楷, 宋 by 宋, 黑 by 黑) where one is installed.
  */
 const FONT_ALIASES: { families: string[]; replacements: string[] }[] = [
+  {
+    families: ['Aptos', 'Aptos Display', 'Aptos Light'],
+    replacements: ['Carlito', 'Calibri'],
+  },
   {
     families: [
       '楷体',
@@ -127,45 +140,64 @@ const FONT_ALIASES: { families: string[]; replacements: string[] }[] = [
 const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+export interface FontConfigOptions {
+  platform: NodeJS.Platform;
+  home: string;
+  workDir: string;
+  /** More folders of fonts, such as the ones a church adds; missing folders are skipped. */
+  fontDirs?: string[];
+}
+
 /**
  * The fonts LibreOffice may use. On macOS, without a screen it finds only the fonts it
  * brings, so slides fall back to other fonts and text wraps differently; this points it at
  * the system's fonts. Elsewhere the system's own font settings are kept. Both add
- * `FONT_ALIASES`. A `FONTCONFIG_FILE` set in the environment is used as it is.
+ * `fontDirs` and `FONT_ALIASES`. A stand-in is used only when the font itself is missing.
  */
-async function fontEnvironment(workDir: string): Promise<NodeJS.ProcessEnv> {
-  if (process.env.FONTCONFIG_FILE) return process.env;
-  const home = process.env.HOME ?? '';
+export function fontConfig({ platform, home, workDir, fontDirs = [] }: FontConfigOptions): string {
+  const dir = (path: string) => `  <dir>${escapeXml(path)}</dir>`;
   const fonts =
-    process.platform === 'darwin'
-      ? ['/System/Library/Fonts', '/Library/Fonts', `${home}/Library/Fonts`]
-          .map((dir) => `  <dir>${escapeXml(dir)}</dir>`)
+    platform === 'darwin'
+      ? ['/System/Library/Fonts', '/Library/Fonts', `${home}/Library/Fonts`, ...fontDirs]
+          .map(dir)
           .join('\n') + `\n  <cachedir>${escapeXml(join(workDir, 'font-cache'))}</cachedir>`
-      : '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>';
+      : [
+          '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>',
+          ...fontDirs.map(dir),
+        ].join('\n');
   const aliases = FONT_ALIASES.flatMap(({ families, replacements }) =>
     families.map(
       (family) =>
-        `  <alias binding="same"><family>${escapeXml(family)}</family><prefer>` +
+        `  <alias binding="same"><family>${escapeXml(family)}</family><accept>` +
         replacements.map((r) => `<family>${escapeXml(r)}</family>`).join('') +
-        '</prefer></alias>',
+        '</accept></alias>',
     ),
   ).join('\n');
-  const config = join(workDir, 'fonts.conf');
-  await writeFile(
-    config,
-    `<?xml version="1.0"?>
+  return `<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
 ${fonts}
 ${aliases}
 </fontconfig>
-`,
+`;
+}
+
+/** Writes `fontConfig` for LibreOffice. A `FONTCONFIG_FILE` set in the environment is used as it is. */
+async function fontEnvironment(
+  workDir: string,
+  fontDirs: string[] = [],
+): Promise<NodeJS.ProcessEnv> {
+  if (process.env.FONTCONFIG_FILE) return process.env;
+  const config = join(workDir, 'fonts.conf');
+  await writeFile(
+    config,
+    fontConfig({ platform: process.platform, home: process.env.HOME ?? '', workDir, fontDirs }),
   );
   return { ...process.env, FONTCONFIG_FILE: config };
 }
 
 async function soffice(options: ConvertOptions, format: string, input: string, outDir: string) {
-  const env = await fontEnvironment(options.workDir);
+  const env = await fontEnvironment(options.workDir, options.fontDirs);
   await run(
     options.soffice,
     [

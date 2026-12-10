@@ -240,6 +240,14 @@ docker compose -f apps/server/compose.yaml exec worship-q \
 
 只有服务器上有幻灯片所用的字体时，文字才会保持原来的位置。镜像中包含中文字体（Noto CJK，行高设为与制作幻灯片常用的字体相同）、与 Calibri、Cambria、Arial 和 Times New Roman 等宽的字体，以及构建时能下载到的 Microsoft 免费核心字体，例如 Trebuchet MS。
 
+Aptos 是 Office 自 2023 年起的默认字体，只随 Office 提供，所以镜像中没有它。用 Aptos 的文字会改用 Carlito 显示，它稍窄一些：换行可能比 PowerPoint 稍晚，但文字不会超出幻灯片。要使用镜像中没有的字体（例如教会自己的 Office 中的 Aptos），把字体文件（`.ttf`、`.otf` 或 `.ttc`）放进数据目录的 `fonts` 文件夹，再重新转换幻灯片即可，不需要重启：
+
+```sh
+docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/
+```
+
+这里有的字体会优先于它的替代字体使用。
+
 ## 经文
 
 电脑和手机通过这个服务器显示经文，服务器用教会自己的密钥调用圣经提供方。密钥只留在服务器上：从不写入日志，从不发送给电脑或手机，管理后台只显示每个密钥是否已设置。

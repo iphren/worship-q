@@ -372,6 +372,18 @@ fonts (Noto CJK, set to lines as tall as those of the fonts decks are made with)
 and Microsoft's free core fonts such as Trebuchet MS when they could be downloaded while
 building.
 
+Aptos, Office's default font since 2023, comes only with Office, so the image does not
+include it. Text in Aptos is set in Carlito instead, which is slightly narrower: lines can
+break a little later than in PowerPoint, but text stays on the slide. To use a font the image
+lacks, such as Aptos from the church's own Office, put its files (`.ttf`, `.otf` or `.ttc`)
+in the `fonts` folder of the data directory, then reconvert the deck. No restart is needed:
+
+```sh
+docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/
+```
+
+A font found there is used rather than its stand-in.
+
 ## Bible passages
 
 Desktops and phones show Bible passages through this server, which calls the Bible
