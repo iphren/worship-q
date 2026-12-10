@@ -375,14 +375,18 @@ building.
 Aptos, Office's default font since 2023, comes only with Office, so the image does not
 include it. Text in Aptos is set in Carlito instead, which is slightly narrower: lines can
 break a little later than in PowerPoint, but text stays on the slide. To use a font the image
-lacks, such as Aptos from the church's own Office, put its files (`.ttf`, `.otf` or `.ttc`)
-in the `fonts` folder of the data directory, then reconvert the deck. No restart is needed:
+lacks, put its files (`.ttf`, `.otf` or `.ttc`) in the `fonts` folder of the data directory,
+then reconvert the deck. No restart is needed:
 
 ```sh
 docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/
 ```
 
-A font found there is used rather than its stand-in.
+A font found there is used rather than its stand-in. Add only fonts whose licence allows
+installing them on a server: free fonts, such as those from Google Fonts, or fonts bought
+with a server licence. Microsoft's terms do not allow copying the fonts that come with
+Windows or Office, such as Aptos and Calibri, to a server; a server licence for them can be
+bought.
 
 ## Bible passages
 
