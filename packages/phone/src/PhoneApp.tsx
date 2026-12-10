@@ -391,7 +391,9 @@ function PhoneLive({ view }: { view: RemoteView | null }) {
                     <section key={item.itemId}>
                       <h2 className="mb-3 flex items-center gap-2 px-1 text-xl font-semibold text-white">
                         <ItemMark item={item} />
-                        <span className="min-w-0 wrap-anywhere">{item.title || t('live.untitled')}</span>
+                        <span className="min-w-0 wrap-anywhere">
+                          {item.title || t('live.untitled')}
+                        </span>
                       </h2>
                       <div
                         className={`grid gap-2 ${item.pieces.some((p) => p.thumbnail) ? 'grid-cols-2 land:grid-cols-3' : 'land:grid-cols-2'}`}
