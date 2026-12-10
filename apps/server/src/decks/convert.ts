@@ -140,6 +140,42 @@ const FONT_ALIASES: { families: string[]; replacements: string[] }[] = [
 const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * Narrow stand-ins for any other font the server lacks, so text set in it stays on the
+ * slide: Carlito is narrower than nearly every common sans-serif (Arial and Helvetica are
+ * 10% wider, Avenir 19%), and Liberation Serif than most serifs. Condensed fonts whose
+ * names do not say so, such as Oswald, still come out wider.
+ *
+ * - A font named Narrow or Condensed gets Liberation Sans Narrow (Arial Narrow's widths),
+ *   straight after the font itself.
+ * - Debian fills in DejaVu Sans or DejaVu Serif after a missing font, which are among the
+ *   widest fonts (DejaVu Sans is 25% wider than Carlito). Where DejaVu is filled in rather
+ *   than asked for, Carlito or Liberation Serif goes in front of it. A font Debian does not
+ *   know as serif counts as sans-serif.
+ * - macOS fills in nothing, and fontconfig then picks any font, so Carlito, Liberation Sans
+ *   and Arial go last.
+ */
+const FALLBACK_RULES = [
+  ...['Narrow', 'Condensed'].map(
+    (word) => `  <match target="pattern">
+    <test qual="first" name="family" compare="contains"><string>${word}</string></test>
+    <edit name="family" mode="append" binding="same"><string>Liberation Sans Narrow</string></edit>
+  </match>`,
+  ),
+  ...[
+    ['DejaVu Sans', 'Carlito'],
+    ['DejaVu Serif', 'Liberation Serif'],
+  ].map(
+    ([wide, narrow]) => `  <match target="pattern">
+    <test qual="not_first" name="family"><string>${wide}</string></test>
+    <edit name="family" mode="prepend" binding="same"><string>${narrow}</string></edit>
+  </match>`,
+  ),
+  `  <match target="pattern">
+    <edit name="family" mode="append_last" binding="same"><string>Carlito</string><string>Liberation Sans</string><string>Arial</string></edit>
+  </match>`,
+].join('\n');
+
 export interface FontConfigOptions {
   platform: NodeJS.Platform;
   home: string;
@@ -152,7 +188,8 @@ export interface FontConfigOptions {
  * The fonts LibreOffice may use. On macOS, without a screen it finds only the fonts it
  * brings, so slides fall back to other fonts and text wraps differently; this points it at
  * the system's fonts. Elsewhere the system's own font settings are kept. Both add
- * `fontDirs` and `FONT_ALIASES`. A stand-in is used only when the font itself is missing.
+ * `fontDirs`, `FONT_ALIASES` and `FALLBACK_RULES`. A stand-in is used only when the font
+ * itself is missing.
  */
 export function fontConfig({ platform, home, workDir, fontDirs = [] }: FontConfigOptions): string {
   const dir = (path: string) => `  <dir>${escapeXml(path)}</dir>`;
@@ -178,6 +215,7 @@ export function fontConfig({ platform, home, workDir, fontDirs = [] }: FontConfi
 <fontconfig>
 ${fonts}
 ${aliases}
+${FALLBACK_RULES}
 </fontconfig>
 `;
 }

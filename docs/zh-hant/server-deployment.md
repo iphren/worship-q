@@ -240,7 +240,11 @@ docker compose -f apps/server/compose.yaml exec worship-q \
 
 只有伺服器上有投影片所用的字型時，文字才會保持原來的位置。映象中包含中文字型（Noto CJK，行高設為與製作投影片常用的字型相同）、與 Calibri、Cambria、Arial 和 Times New Roman 等寬的字型，以及構建時能下載到的 Microsoft 免費核心字型，例如 Trebuchet MS。
 
-Aptos 是 Office 自 2023 年起的預設字型，只隨 Office 提供，所以映象中沒有它。用 Aptos 的文字會改用 Carlito 顯示，它稍窄一些：換行可能比 PowerPoint 稍晚，但文字不會超出投影片。要使用映象中沒有的字型，把字型檔（`.ttf`、`.otf` 或 `.ttc`）放進資料目錄的 `fonts` 資料夾，再重新轉換投影片即可，不需要重新啟動：
+Aptos 是 Office 自 2023 年起的預設字型，只隨 Office 提供，所以映象中沒有它。用 Aptos 的文字會改用 Carlito 顯示，它稍窄一些：換行可能比 PowerPoint 稍晚，但文字不會超出投影片。
+
+映象中沒有的其他字型也會改用較窄的字型顯示，所以文字同樣不會超出投影片：名稱中含 Narrow 或 Condensed 的字型改用 Liberation Sans Narrow，Garamond 等常見襯線字型改用 Liberation Serif，其餘的改用 Carlito。這樣投影片看起來會和 PowerPoint 中略有不同。名稱中沒有註明的窄體字型（例如 Oswald）仍可能比原來寬。
+
+要使用映象中沒有的字型，把字型檔（`.ttf`、`.otf` 或 `.ttc`）放進資料目錄的 `fonts` 資料夾，再重新轉換投影片即可，不需要重新啟動：
 
 ```sh
 docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/

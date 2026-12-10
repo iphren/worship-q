@@ -374,8 +374,15 @@ building.
 
 Aptos, Office's default font since 2023, comes only with Office, so the image does not
 include it. Text in Aptos is set in Carlito instead, which is slightly narrower: lines can
-break a little later than in PowerPoint, but text stays on the slide. To use a font the image
-lacks, put its files (`.ttf`, `.otf` or `.ttc`) in the `fonts` folder of the data directory,
+break a little later than in PowerPoint, but text stays on the slide.
+
+Any other font the image lacks is also set in a narrower one, so its text stays on the slide
+too: Liberation Sans Narrow for fonts whose names include Narrow or Condensed, Liberation
+Serif for well-known serif fonts such as Garamond, and Carlito for the rest. The
+slide then looks a little different from PowerPoint. Condensed fonts whose names do not say
+so, such as Oswald, can still come out wider than the original.
+
+To use a font the image lacks, put its files (`.ttf`, `.otf` or `.ttc`) in the `fonts` folder of the data directory,
 then reconvert the deck. No restart is needed:
 
 ```sh
