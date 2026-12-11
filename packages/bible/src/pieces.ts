@@ -21,7 +21,11 @@ export interface PassageBudget {
 export const SIDE_BY_SIDE_BUDGET: PassageBudget = { lines: 8, latin: 25, wide: 10 };
 export const SINGLE_BUDGET: PassageBudget = { lines: 8, latin: 46, wide: 21 };
 
-export function budgetFor(versions: number): PassageBudget {
+/** Big text (small screens): no room for more than one verse, so every row is a slide. */
+export const ONE_VERSE_BUDGET: PassageBudget = { lines: 0, latin: 46, wide: 21 };
+
+export function budgetFor(versions: number, bigText = false): PassageBudget {
+  if (bigText) return ONE_VERSE_BUDGET;
   return versions > 1 ? SIDE_BY_SIDE_BUDGET : SINGLE_BUDGET;
 }
 

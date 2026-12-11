@@ -185,6 +185,10 @@ beside the song search on the Present page (or in the calendar's run sheet edito
 background (a color, an image or a looping video), and **Backup**, which saves the whole
 workspace to one file you can keep somewhere safe.
 
+On a small screen, turn on **Big text** (under **Text → Slideshow**): the margins narrow, the
+words grow, and a Bible passage shows one verse per slide. A church can turn it on for all its
+workspaces in the server's admin **Settings**.
+
 ## Several computers
 
 When the computers are connected to your church's server (**Settings → Church connection**),

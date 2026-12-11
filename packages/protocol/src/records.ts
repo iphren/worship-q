@@ -394,12 +394,18 @@ export const MAX_LINES_PER_PIECE = 8;
 export const PresentationSettingsSchema = z.object({
   linesPerPiece: z.number().int().min(MIN_LINES_PER_PIECE).max(MAX_LINES_PER_PIECE),
   wrapLongLines: z.boolean(),
+  /**
+   * Big text, for small screens: smaller margins, bigger text, and a Bible passage shown a
+   * verse at a time.
+   */
+  bigText: z.boolean(),
 });
 export type PresentationSettings = z.infer<typeof PresentationSettingsSchema>;
 
 export const DEFAULT_PRESENTATION_SETTINGS: PresentationSettings = {
   linesPerPiece: 2,
   wrapLongLines: true,
+  bigText: false,
 };
 
 export const BackgroundKindSchema = z.enum(['image', 'video']);
@@ -605,6 +611,11 @@ export interface OutputFrame {
   fontFamily: string | null;
   scale: number;
   wrap: boolean;
+  /**
+   * Big text, for small screens: smaller margins and bigger text. Slideshow only; absent from
+   * older senders, which means off.
+   */
+  bigText?: boolean;
   /** True hides the mouse cursor while it is over the output. */
   hideCursor: boolean;
   background: {

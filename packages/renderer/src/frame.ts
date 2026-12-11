@@ -39,6 +39,7 @@ export function buildFrame(input: FrameInput): OutputFrame {
     scale: look?.scale ?? 1,
     // Subtitles keep source-line boundaries and are never wrapped.
     wrap: kind === 'slideshow' && (look?.wrapLongLines ?? true),
+    bigText: kind === 'slideshow' && (look?.bigText ?? false),
     background: {
       color: look?.backgroundColor ?? '#000000',
       media: look?.backgroundFile

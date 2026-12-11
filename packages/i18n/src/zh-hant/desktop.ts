@@ -212,6 +212,8 @@ export const desktop: Record<DesktopKey, string> = {
   'settings.linesPerPiece': '每張投影片行數',
   'settings.wrap': '長句自動換行',
   'settings.wrapHint': '歌詞太長時自動換行，而不是縮小字型。',
+  'settings.bigText': '大字模式',
+  'settings.bigTextHint': '適合小螢幕：頁邊距更窄、字更大，每張投影片最多一節經文。',
   'settings.text': '文字',
   'settings.slideshow': '投影',
   'settings.font': '字型',

@@ -31,7 +31,7 @@ import {
  * 3. Update `PINNED` below: the new version and the fields as they now are.
  */
 const PINNED = {
-  protocol: 11,
+  protocol: 12,
   fields: [
     'workspace.id',
     'workspace.name',
@@ -178,6 +178,7 @@ const PINNED = {
     'runSheetItem.updatedAt',
     'presentation.linesPerPiece',
     'presentation.wrapLongLines',
+    'presentation.bigText',
     'outputProfile.id',
     'outputProfile.workspaceId',
     'outputProfile.kind',

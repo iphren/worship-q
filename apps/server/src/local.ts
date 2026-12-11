@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyReply } from 'fastify';
 import {
   align,
+  budgetFor,
   catalogueVersion,
   formatReference,
   passagePieces,
@@ -110,7 +111,10 @@ export async function buildLocalServer(config: LocalConfig) {
     const title = typeof data.title === 'string' ? data.title : '';
     const passage = PassageSchema.safeParse(data.passage);
     if (data.passage && passage.success) {
-      const slides = passagePieces(align(passage.data));
+      // Split as the workspace's screens show it, so slide numbers match (big text: a verse each).
+      const aligned = align(passage.data);
+      const bigText = instance.outputLook(workspaceId, 'slideshow')?.bigText ?? false;
+      const slides = passagePieces(aligned, budgetFor(aligned.versions.length, bigText));
       const reference = passageReference(passage.data);
       return {
         kind: 'passage',

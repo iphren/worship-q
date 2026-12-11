@@ -199,7 +199,11 @@ export function Slide({
     const geometry =
       frame.layout === 'subtitle'
         ? subtitleGeometry(width, height, { scale: frame.scale })
-        : outputGeometry(width, height, { wrap: frame.wrap, scale: frame.scale });
+        : outputGeometry(width, height, {
+            wrap: frame.wrap,
+            scale: frame.scale,
+            bigText: frame.bigText ?? false,
+          });
     const song = fitSong(
       frame.song.pieces.map((piece) => piece.lines),
       geometry,
@@ -212,6 +216,7 @@ export function Slide({
     frame.song,
     frame.wrap,
     frame.scale,
+    frame.bigText,
     frame.fontFamily,
     frame.layout,
     width,
@@ -289,6 +294,7 @@ export function Slide({
       height,
       measure ?? createCanvasMeasure(fontFamily),
       frame.scale,
+      frame.bigText ?? false,
     );
     return {
       key: `passage:${pieceId}:${passageColumns.map((column) => column.version).join('|')}`,
@@ -308,6 +314,7 @@ export function Slide({
     measure,
     fontFamily,
     frame.scale,
+    frame.bigText,
     pieceId,
     frame.passage?.page?.count,
     color,

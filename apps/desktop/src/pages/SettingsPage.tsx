@@ -207,7 +207,7 @@ export function SettingsPage() {
   if (!settings || !profile || !own || !church || !subtitleProfile) return null;
 
   /** Says where a setting comes from, and offers to go back to the church default. */
-  function inheritance(key: 'linesPerPiece' | 'wrapLongLines') {
+  function inheritance(key: 'linesPerPiece' | 'wrapLongLines' | 'bigText') {
     const churchValue = church![key];
     if (churchValue === undefined) return null;
     const shown =
@@ -492,6 +492,21 @@ export function SettingsPage() {
             <span className="w-12 text-right tabular-nums">{Math.round(profile.scale * 100)}%</span>
           </label>
           <p className="text-xs text-slate-400">{t('settings.scaleHint')}</p>
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4"
+              checked={settings.bigText}
+              onChange={(e) =>
+                void session.updatePresentationSettings({ bigText: e.target.checked })
+              }
+            />
+            <span>
+              {t('settings.bigText')}
+              <span className="block text-xs text-slate-400">{t('settings.bigTextHint')}</span>
+            </span>
+          </label>
+          {inheritance('bigText')}
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"

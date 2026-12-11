@@ -182,15 +182,22 @@ export const SAFE_MARGIN = 0.06;
 /** Minimum and maximum song sizes as fractions of the output height. */
 export const MIN_SIZE_RATIO = 0.035;
 export const MAX_SIZE_RATIO = 0.12;
+/**
+ * Big text, for small screens: a narrow margin, and room for the lyrics to grow larger. A
+ * passage aims larger too, as big text shows it a verse at a time.
+ */
+export const BIG_SAFE_MARGIN = 0.02;
+export const BIG_MAX_SIZE_RATIO = 0.18;
 
 /** The fitting options for an output of the given pixel size. */
 export function outputGeometry(
   width: number,
   height: number,
-  settings: { wrap: boolean; scale: number },
+  settings: { wrap: boolean; scale: number; bigText?: boolean },
 ): OutputGeometry {
-  const marginX = width * SAFE_MARGIN;
-  const marginY = height * SAFE_MARGIN;
+  const margin = settings.bigText ? BIG_SAFE_MARGIN : SAFE_MARGIN;
+  const marginX = width * margin;
+  const marginY = height * margin;
   return {
     width: width - marginX * 2,
     height: height - marginY * 2,
@@ -199,7 +206,7 @@ export function outputGeometry(
     lineHeight: LINE_HEIGHT,
     wrap: settings.wrap,
     minSize: height * MIN_SIZE_RATIO,
-    maxSize: height * MAX_SIZE_RATIO,
+    maxSize: height * (settings.bigText ? BIG_MAX_SIZE_RATIO : MAX_SIZE_RATIO),
     scale: settings.scale,
   };
 }
@@ -271,6 +278,10 @@ export const PASSAGE_CREDIT_RATIO = 0.025;
 /** Where the verses start and end, as fractions of the height. */
 export const PASSAGE_TEXT_TOP = 0.09;
 export const PASSAGE_TEXT_BOTTOM = 0.91;
+/** Big text: a verse at a time aims at 10 % of the height, over a slightly taller area. */
+export const BIG_PASSAGE_TARGET_RATIO = 0.1;
+export const BIG_PASSAGE_TEXT_TOP = 0.08;
+export const BIG_PASSAGE_TEXT_BOTTOM = 0.92;
 /** A poetry line's indent, in em. */
 export const PASSAGE_INDENT_EM = 1.5;
 
@@ -369,11 +380,14 @@ export function fitPassage(
   height: number,
   measure: Measure,
   scale = 1,
+  bigText = false,
 ): FittedPassage {
-  const marginX = width * SAFE_MARGIN;
-  const marginY = height * PASSAGE_TEXT_TOP;
+  const top = bigText ? BIG_PASSAGE_TEXT_TOP : PASSAGE_TEXT_TOP;
+  const bottom = bigText ? BIG_PASSAGE_TEXT_BOTTOM : PASSAGE_TEXT_BOTTOM;
+  const marginX = width * (bigText ? BIG_SAFE_MARGIN : SAFE_MARGIN);
+  const marginY = height * top;
   const areaWidth = width - marginX * 2;
-  const areaHeight = height * (PASSAGE_TEXT_BOTTOM - PASSAGE_TEXT_TOP);
+  const areaHeight = height * (bottom - top);
   const count = Math.max(1, columns.length);
   const gap = count > 1 ? width * PASSAGE_COLUMN_GAP : 0;
   const columnWidth = (areaWidth - gap * (count - 1)) / count;
@@ -410,7 +424,7 @@ export function fitPassage(
     return low;
   };
 
-  const target = height * PASSAGE_TARGET_RATIO * scale;
+  const target = height * (bigText ? BIG_PASSAGE_TARGET_RATIO : PASSAGE_TARGET_RATIO) * scale;
   const floor = Math.min(target, height * PASSAGE_FLOOR_RATIO);
   let fontSize: number;
   if (fits(target)) fontSize = target;

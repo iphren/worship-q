@@ -28,6 +28,18 @@ function snapshot(presented: LiveSnapshot['presented'], blank = false): LiveSnap
 }
 
 describe('browser output frames (M7.2)', () => {
+  it('turns big text on for the slideshow only, off when the server says nothing', () => {
+    const input = {
+      look: { ...look!, bigText: true },
+      fileUrl,
+      fontAvailable: true,
+      snapshot: null,
+    };
+    expect(buildFrame({ ...input, kind: 'slideshow' }).bigText).toBe(true);
+    expect(buildFrame({ ...input, kind: 'subtitle' }).bigText).toBe(false);
+    expect(buildFrame({ ...input, look, kind: 'slideshow' }).bigText).toBe(false);
+  });
+
   it('draws lyrics from the snapshot in the workspace’s look', () => {
     const frame = buildFrame({
       kind: 'slideshow',

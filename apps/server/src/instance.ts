@@ -1838,6 +1838,10 @@ export class Instance {
         typeof settings.get('wrapLongLines') === 'boolean'
           ? (settings.get('wrapLongLines') as boolean)
           : (church.wrapLongLines ?? true),
+      bigText:
+        typeof settings.get('bigText') === 'boolean'
+          ? (settings.get('bigText') as boolean)
+          : (church.bigText ?? false),
     };
   }
 

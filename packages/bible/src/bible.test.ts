@@ -9,6 +9,7 @@ import {
   align,
   bookNames,
   budgetFor,
+  ONE_VERSE_BUDGET,
   chapterVerses,
   describeWarning,
   estimateLines,
@@ -577,6 +578,17 @@ describe('slides (§3.3)', () => {
         ),
       ),
     ).toHaveLength(2);
+  });
+
+  it('shows one verse per slide in big text, a joined unit still whole', () => {
+    const en = verses(4, 'Short.');
+    const zh = [unit(1, [1], '一'), unit(1, [2, 3], '二三'), unit(1, [4], '四')];
+    const aligned = align(passage(en, zh));
+    expect(passagePieces(aligned)).toHaveLength(1);
+    const big = passagePieces(aligned, budgetFor(2, true));
+    expect(big.map((p) => p.rows.map((r) => r.key))).toEqual([['1:1'], ['1:2'], ['1:4']]);
+    expect(big[1]!.columns[0]!.units.map((u) => u.label)).toEqual(['2', '3']);
+    expect(budgetFor(1, true)).toBe(ONE_VERSE_BUDGET);
   });
 
   it('keeps slide ids when the same passage is saved again', () => {

@@ -235,6 +235,9 @@ export const desktop = {
   'settings.wrapHint':
     'A line too long for the screen is shown on two lines instead of shrinking the text.',
   'settings.text': 'Text',
+  'settings.bigText': 'Big text',
+  'settings.bigTextHint':
+    'For small screens: narrower margins, bigger text, and one Bible verse per slide.',
   'settings.slideshow': 'Slideshow',
   'settings.font': 'Font',
   'settings.fontDefault': 'System default',
