@@ -278,8 +278,11 @@ export const PASSAGE_CREDIT_RATIO = 0.025;
 /** Where the verses start and end, as fractions of the height. */
 export const PASSAGE_TEXT_TOP = 0.09;
 export const PASSAGE_TEXT_BOTTOM = 0.91;
-/** Big text: a verse at a time aims at 10 % of the height, over a slightly taller area. */
-export const BIG_PASSAGE_TARGET_RATIO = 0.1;
+/**
+ * Big text: a verse at a time aims at 16 % of the height, near the lyrics' cap, over a
+ * slightly taller area; a longer verse takes the largest size that fits.
+ */
+export const BIG_PASSAGE_TARGET_RATIO = 0.16;
 export const BIG_PASSAGE_TEXT_TOP = 0.08;
 export const BIG_PASSAGE_TEXT_BOTTOM = 0.92;
 /** A poetry line's indent, in em. */
