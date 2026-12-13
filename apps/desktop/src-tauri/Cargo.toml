@@ -115,6 +115,25 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
 
+# Pasted images are decoded and saved as PNGs (pasted_image.rs). Unoptimised, a 64-megapixel
+# one takes about 34 s in a development build instead of about 2.5 s, so these few crates are
+# optimised there too.
+[profile.dev.package]
+image = { opt-level = 3 }
+png = { opt-level = 3 }
+tiff = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+adler2 = { opt-level = 3 }
+weezl = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+bytemuck = { opt-level = 3 }
+moxcms = { opt-level = 3 }
+pxfm = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+
 [profile.release]
 codegen-units = 1
 lto = true
