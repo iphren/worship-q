@@ -335,6 +335,7 @@ switch (`${area} ${action}`) {
     const deck = await convertDeck(resolve(file), resolve(outDir), {
       ...deckTools(),
       workDir: join(resolve(outDir), '.work'),
+      fontDirs: [join(dataDir, 'fonts')],
     });
     writeFileSync(join(outDir, 'deck.json'), JSON.stringify(deck, null, 2));
     const slides = new Set(deck.pages.map((p) => p.slide)).size;

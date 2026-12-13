@@ -247,6 +247,8 @@ export const admin: Record<keyof typeof en, string> = {
   'settings.notSetDefault': '未設定（內建預設值）',
   'settings.wrap': '長句自動換行',
   'settings.wrapHint': '一行太長放不下時，是否接到下一行，而不是縮小文字。',
+  'settings.bigText': '大字模式',
+  'settings.bigTextHint': '適合小螢幕：頁邊距更窄、字更大，每張投影片最多一節經文。',
   'settings.on': '開啟',
   'settings.off': '關閉',
   'settings.builtIn': '內建預設值',

@@ -240,6 +240,18 @@ docker compose -f apps/server/compose.yaml exec worship-q \
 
 只有伺服器上有投影片所用的字型時，文字才會保持原來的位置。映象中包含中文字型（Noto CJK，行高設為與製作投影片常用的字型相同）、與 Calibri、Cambria、Arial 和 Times New Roman 等寬的字型，以及構建時能下載到的 Microsoft 免費核心字型，例如 Trebuchet MS。
 
+Aptos 是 Office 自 2023 年起的預設字型，只隨 Office 提供，所以映象中沒有它。用 Aptos 的文字會改用 Carlito 顯示，它稍窄一些：換行可能比 PowerPoint 稍晚，但文字不會超出投影片。
+
+映象中沒有的其他字型也會改用較窄的字型顯示，所以文字同樣不會超出投影片：名稱中含 Narrow 或 Condensed 的字型改用 Liberation Sans Narrow，Garamond 等常見襯線字型改用 Liberation Serif，其餘的改用 Carlito。這樣投影片看起來會和 PowerPoint 中略有不同。名稱中沒有註明的窄體字型（例如 Oswald）仍可能比原來寬。
+
+要使用映象中沒有的字型，把字型檔（`.ttf`、`.otf` 或 `.ttc`）放進資料目錄的 `fonts` 資料夾，再重新轉換投影片即可，不需要重新啟動：
+
+```sh
+docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/
+```
+
+這裡有的字型會優先於它的替代字型使用。只加入授權允許安裝在伺服器上的字型：免費字型（例如 Google Fonts 中的字型），或購買了伺服器授權的字型。Microsoft 的條款不允許把 Windows 或 Office 隨附的字型（例如 Aptos 和 Calibri）複製到伺服器上；這些字型的伺服器授權可以另行購買。
+
 ## 經文
 
 電腦和手機透過這個伺服器顯示經文，伺服器用教會自己的金鑰呼叫聖經提供方。金鑰只留在伺服器上：從不寫入日誌，從不傳送給電腦或手機，管理後台只顯示每個金鑰是否已設定。
@@ -249,7 +261,7 @@ docker compose -f apps/server/compose.yaml exec worship-q \
 | YouVersion Platform | `WORSHIP_Q_YOUVERSION_KEY` | 在 developers.youversion.com 註冊一個應用程式；在門戶中接受每個出版方的許可（NIV 和當代譯本是 Biblica，NASB 是 Lockman），否則那些譯本會返回 403 | NIVUK、當代譯本（CCB、CCBT）、中文標準譯本（CSBS、CSBT）、BSB |
 | API.Bible | `WORSHIP_Q_API_BIBLE_KEY` | api.bible；Starter 方案整個教會每月可呼叫 5,000 次 | NKJV、NLT、KJV，以及作為後備的 NIVUK 和開放版當代譯本 |
 | ESV API | `WORSHIP_Q_ESV_KEY` | api.esv.org | ESV |
-| Free Use Bible API | — | 不需要金鑰 | 新標點和合本（CUNP-S、CUNP-T）、KJV、BSB，以及作為後備的當代譯本和中文標準譯本 |
+| Free Use Bible API | — | 不需要金鑰 | 新標點和合本（CUNP-S、CUNP-T）、KJV、BSB、斯瓦希里語 Neno 和 Unlocked Literal Bible（NEN、SWULB），以及作為後備的當代譯本和中文標準譯本 |
 
 這些金鑰屬於教會，由教會為自己的使用註冊，這是每個提供方條款的要求（見經文調研 §4）。把它們和其他設定一起寫進 `.env`，然後重啟伺服器；日誌會說明哪些金鑰已設定，檢查完成後還會說明哪些譯本可用、透過哪個提供方。
 

@@ -272,6 +272,7 @@ describe('browser output links (D22)', () => {
       backgroundBuiltin: null,
       linesPerPiece: 3,
       wrapLongLines: true,
+      bigText: false,
     });
     expect(instance.outputLook(workspace.id, 'subtitle')).toMatchObject({
       fontFamily: 'Noto Sans SC',

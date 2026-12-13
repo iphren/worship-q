@@ -8,6 +8,8 @@ import {
   PASSAGE_FLOOR_RATIO,
   PASSAGE_TARGET_RATIO,
   outputGeometry,
+  BIG_PASSAGE_TARGET_RATIO,
+  BIG_SAFE_MARGIN,
   type FitOptions,
   type Measure,
 } from './layout';
@@ -166,6 +168,16 @@ describe('outputGeometry', () => {
     expect(geometry.minSize).toBeLessThan(geometry.maxSize);
     expect(geometry.marginX * 2 + geometry.width).toBeCloseTo(1920);
   });
+
+  it('narrows the margin and lets lyrics grow larger in big text', () => {
+    const normal = outputGeometry(1920, 1080, { wrap: true, scale: 1 });
+    const big = outputGeometry(1920, 1080, { wrap: true, scale: 1, bigText: true });
+    expect(big.marginX).toBeCloseTo(1920 * BIG_SAFE_MARGIN);
+    expect(big.width).toBeGreaterThan(normal.width);
+    expect(big.height).toBeGreaterThan(normal.height);
+    expect(big.maxSize).toBeGreaterThan(normal.maxSize);
+    expect(big.minSize).toBe(normal.minSize);
+  });
 });
 
 describe('contrastTextColor', () => {
@@ -253,6 +265,24 @@ describe('fitting a passage (P6.3, B24)', () => {
     const huge = column('A', [Array.from({ length: 2000 }, () => 'word').join(' ')]);
     const fitted = fitPassage([huge], 1920, 1080, measure);
     expect(fitted.fontSize).toBeLessThan(1080 * PASSAGE_FLOOR_RATIO);
+    const height = fitted.columns[0]!.lines.length * fitted.fontSize * 1.5;
+    expect(height).toBeLessThanOrEqual(fitted.areaHeight);
+  });
+
+  it('draws a verse larger, over a wider area, in big text', () => {
+    const verse = [column('NIVUK', ['Jesus wept.'])];
+    const normal = fitPassage(verse, 1920, 1080, measure);
+    const big = fitPassage(verse, 1920, 1080, measure, 1, true);
+    expect(big.fontSize).toBeCloseTo(1080 * BIG_PASSAGE_TARGET_RATIO);
+    expect(big.marginX).toBeCloseTo(1920 * BIG_SAFE_MARGIN);
+    expect(big.areaWidth).toBeGreaterThan(normal.areaWidth);
+    expect(big.areaHeight).toBeGreaterThan(normal.areaHeight);
+  });
+
+  it('still shrinks a very long verse in big text, so nothing is cut off', () => {
+    const huge = column('A', [Array.from({ length: 600 }, () => 'word').join(' ')]);
+    const fitted = fitPassage([huge], 1920, 1080, measure, 1, true);
+    expect(fitted.fontSize).toBeLessThan(1080 * BIG_PASSAGE_TARGET_RATIO);
     const height = fitted.columns[0]!.lines.length * fitted.fontSize * 1.5;
     expect(height).toBeLessThanOrEqual(fitted.areaHeight);
   });

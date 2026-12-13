@@ -1271,6 +1271,7 @@ export class Store {
     const inherited: Partial<PresentationSettings> = {};
     if (church.linesPerPiece !== undefined) inherited.linesPerPiece = church.linesPerPiece;
     if (church.wrapLongLines !== undefined) inherited.wrapLongLines = church.wrapLongLines;
+    if (church.bigText !== undefined) inherited.bigText = church.bigText;
     return {
       ...DEFAULT_PRESENTATION_SETTINGS,
       ...inherited,
@@ -1378,6 +1379,9 @@ export class Store {
       }
       if (own.wrapLongLines === undefined && church.wrapLongLines !== undefined) {
         patch.wrapLongLines = church.wrapLongLines;
+      }
+      if (own.bigText === undefined && church.bigText !== undefined) {
+        patch.bigText = church.bigText;
       }
       if (Object.keys(patch).length > 0) {
         await this.updatePresentationSettings(workspace.id, patch);

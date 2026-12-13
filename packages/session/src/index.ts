@@ -31,6 +31,7 @@ import {
 import { buildPieces, type Piece } from '@worship-q/lyrics';
 import {
   align,
+  budgetFor,
   builtinBackground,
   catalogueVersion,
   formatReference,
@@ -142,18 +143,36 @@ function websiteVideo(song: Pick<Song, 'website'>): { video?: VideoInfo } {
 export const VIDEO_PIECE_ID = 'video';
 
 const slidesOf = new WeakMap<Passage, PassagePiece[]>();
+const bigSlidesOf = new WeakMap<Passage, PassagePiece[]>();
 
 /**
  * A passage's slides (B10, B24): its versions aligned and split by the text budget, the same
- * on every device. Worked out once per passage object.
+ * on every device. Big text shows a verse at a time. Worked out once per passage object.
  */
-export function passageSlides(passage: Passage): PassagePiece[] {
-  let slides = slidesOf.get(passage);
+export function passageSlides(passage: Passage, bigText = false): PassagePiece[] {
+  const cache = bigText ? bigSlidesOf : slidesOf;
+  let slides = cache.get(passage);
   if (!slides) {
-    slides = passagePieces(align(passage));
-    slidesOf.set(passage, slides);
+    const aligned = align(passage);
+    slides = passagePieces(aligned, budgetFor(aligned.versions.length, bigText));
+    cache.set(passage, slides);
   }
   return slides;
+}
+
+/**
+ * Identifiers for a passage slide's lines, as `passageSlideLines` gives them: from each
+ * verse's row and the line's place in it, so they stay the same however the passage is split
+ * and the presented slide can follow a change to big text.
+ */
+function passageLineIds(slide: PassagePiece): string[] {
+  return slide.rows.flatMap((row) =>
+    (row.cells[0] ?? []).flatMap((unit) => unit.lines).map((_, i) => `${row.key}:${i}`),
+  );
+}
+
+function zipLines(ids: readonly string[], texts: readonly string[]) {
+  return texts.map((text, i) => ({ id: ids[i] ?? `line-${i}`, text }));
 }
 
 /** A passage slide's text as lines, from its first version, for devices that show lyrics. */
@@ -202,19 +221,26 @@ type PieceSource = Pick<Song, 'lyrics' | 'lineIds' | 'deck' | 'website'> & {
   passage?: Song['passage'];
 };
 
+/** The presentation settings that decide how a song is split into pieces. */
+export interface PieceSettings {
+  linesPerPiece: number;
+  /** Big text shows a passage a verse at a time. */
+  bigText?: boolean;
+}
+
 /**
  * A song's pieces: its lyrics in groups of lines, one per image of an imported deck, a
  * single one for a website, or a passage's slides. A deck's pieces count each slide as a
  * block, so the clicks of one slide read as a group.
  */
-export function songPieces(song: PieceSource, linesPerPiece: number): Piece[] {
+export function songPieces(song: PieceSource, settings: PieceSettings): Piece[] {
   if (song.passage) {
     // One block: a passage's slides are not shaded in turn as a song's verses are.
-    return passageSlides(song.passage).map((slide, indexInBlock) => ({
+    return passageSlides(song.passage, settings.bigText).map((slide, indexInBlock) => ({
       id: slide.id,
       blockIndex: 0,
       indexInBlock,
-      lines: passageSlideLines(slide.columns).map((text, i) => ({ id: `${slide.id}:${i}`, text })),
+      lines: zipLines(passageLineIds(slide), passageSlideLines(slide.columns)),
     }));
   }
   if (song.video) return [{ id: VIDEO_PIECE_ID, blockIndex: 0, indexInBlock: 0, lines: [] }];
@@ -229,7 +255,7 @@ export function songPieces(song: PieceSource, linesPerPiece: number): Piece[] {
       },
     ];
   }
-  if (!song.deck) return buildPieces(song.lyrics, song.lineIds, linesPerPiece);
+  if (!song.deck) return buildPieces(song.lyrics, song.lineIds, settings.linesPerPiece);
   let blockIndex = -1;
   let lastSlide: number | null = null;
   let indexInBlock = 0;
@@ -267,10 +293,14 @@ export function formatDuration(seconds: number): string {
 }
 
 /** A song's pieces as the snapshot and the phones' view carry them (plan M1.6). */
-export function snapshotPieces(song: Song, pieces: readonly Piece[]): SnapshotPiece[] {
+export function snapshotPieces(
+  song: Song,
+  pieces: readonly Piece[],
+  bigText = false,
+): SnapshotPiece[] {
   if (song.passage) {
     // Each slide carries both columns, so phones and followers show what the screen does.
-    const slides = passageSlides(song.passage);
+    const slides = passageSlides(song.passage, bigText);
     const headers = passageHeaders(song.passage);
     return pieces.map((piece) => {
       const columns = slides.find((slide) => slide.id === piece.id)?.columns ?? [];
@@ -731,7 +761,7 @@ export class Session {
 
   // ── Reading run sheets ───────────────────────────────────────────────────
 
-  private async entries(runSheetId: string, linesPerPiece: number): Promise<RunSheetEntry[]> {
+  private async entries(runSheetId: string, settings: PieceSettings): Promise<RunSheetEntry[]> {
     const items = await this.store.listItems(runSheetId);
     const entries: RunSheetEntry[] = [];
     const songs = new Map<string, Song | null>();
@@ -739,7 +769,7 @@ export class Session {
       if (!songs.has(item.songId)) songs.set(item.songId, await this.store.getSong(item.songId));
       const song = songs.get(item.songId);
       if (!song) continue;
-      entries.push({ item, song, pieces: songPieces(song, linesPerPiece) });
+      entries.push({ item, song, pieces: songPieces(song, settings) });
     }
     return entries;
   }
@@ -765,8 +795,8 @@ export class Session {
     }
     const runSheet = await this.store.getRunSheetByDate(this.workspace_.id, date);
     if (!runSheet) return { date, runSheet: null, entries: [] };
-    const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
-    return { date, runSheet, entries: await this.entries(runSheet.id, linesPerPiece) };
+    const settings = await this.store.getPresentationSettings(this.workspace_.id);
+    return { date, runSheet, entries: await this.entries(runSheet.id, settings) };
   }
 
   private async hasLocalItems(runSheetId: string): Promise<boolean> {
@@ -782,7 +812,7 @@ export class Session {
     const runSheet =
       (await this.store.getRunSheet(snapshot.state.runSheetId)) ??
       (await this.store.getRunSheetByDate(this.workspace_.id, date));
-    const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
+    const settings = await this.store.getPresentationSettings(this.workspace_.id);
     const now = this.nowIso();
     const entries: RunSheetEntry[] = [];
     for (const [position, item] of snapshot.items.entries()) {
@@ -790,7 +820,7 @@ export class Session {
       const song = await this.store.getSong(item.songId);
       if (song && song.removedAt === null) {
         entry.song = song;
-        const pieces = songPieces(song, linesPerPiece);
+        const pieces = songPieces(song, settings);
         // The local copy is used only while it has the same pieces as the live one.
         if (pieces.map((p) => p.id).join(' ') === entry.pieces.map((p) => p.id).join(' '))
           entry.pieces = pieces;
@@ -808,11 +838,11 @@ export class Session {
 
   private async sequence(): Promise<PlayablePiece[]> {
     if (!this.live_) return [];
-    const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
+    const settings = await this.store.getPresentationSettings(this.workspace_.id);
     const entries =
       this.snapshot_ && this.liveDate_ && this.isLive
         ? (await this.viewDate(this.liveDate_)).entries
-        : await this.entries(this.live_.runSheetId, linesPerPiece);
+        : await this.entries(this.live_.runSheetId, settings);
     return entries.flatMap((entry) =>
       entry.pieces.map((piece) => ({
         itemId: entry.item.id,
@@ -1301,7 +1331,8 @@ export class Session {
     const song = await this.store.createSong(this.workspace_.id, passageSongFields(passage));
     const item = await this.store.addItem(sheet.id, song.id, at, options.itemId);
     if (options.present && live) {
-      const first = songPieces(song, 1)[0];
+      const settings = await this.store.getPresentationSettings(this.workspace_.id);
+      const first = songPieces(song, settings)[0];
       if (first) await this.apply({ type: 'playPiece', itemId: item.id, pieceId: first.id });
     }
     return { item, title: song.title };
@@ -1517,13 +1548,13 @@ export class Session {
       const before = await this.store.getSong(id);
       const after = await this.store.updateSong(id, fields);
       if (before && this.live_ && songsInLiveState(this.live_).has(id)) {
-        const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
+        const settings = await this.store.getPresentationSettings(this.workspace_.id);
         await this.setLive(
           relocatePresented(
             this.live_,
             id,
-            songPieces(before, linesPerPiece),
-            songPieces(after, linesPerPiece),
+            songPieces(before, settings),
+            songPieces(after, settings),
             this.nowIso(),
           ),
         );
@@ -1561,13 +1592,13 @@ export class Session {
       const before = await this.store.getSong(id);
       const after = await this.store.setUseChurchVersion(id, useChurchVersion);
       if (before && this.live_ && songsInLiveState(this.live_).has(id)) {
-        const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
+        const settings = await this.store.getPresentationSettings(this.workspace_.id);
         await this.setLive(
           relocatePresented(
             this.live_,
             id,
-            songPieces(before, linesPerPiece),
-            songPieces(after, linesPerPiece),
+            songPieces(before, settings),
+            songPieces(after, settings),
             this.nowIso(),
           ),
         );
@@ -1589,7 +1620,10 @@ export class Session {
     return this.mutate(async () => {
       const before = await this.store.getPresentationSettings(this.workspace_.id);
       const after = await this.store.updatePresentationSettings(this.workspace_.id, patch);
-      if (this.live_ && before.linesPerPiece !== after.linesPerPiece) {
+      if (
+        this.live_ &&
+        (before.linesPerPiece !== after.linesPerPiece || before.bigText !== after.bigText)
+      ) {
         let live = this.live_;
         for (const songId of songsInLiveState(live)) {
           const song = await this.store.getSong(songId);
@@ -1597,8 +1631,8 @@ export class Session {
           live = relocatePresented(
             live,
             song.id,
-            songPieces(song, before.linesPerPiece),
-            songPieces(song, after.linesPerPiece),
+            songPieces(song, before),
+            songPieces(song, after),
             this.nowIso(),
           );
         }
@@ -1722,7 +1756,12 @@ export class Session {
   /** The live run sheet's items as the snapshot and the phones' view carry them. */
   async snapshotItems(): Promise<SnapshotItem[]> {
     const view = await this.viewLive();
-    return (view?.entries ?? []).map((entry) => {
+    const entries = view?.entries ?? [];
+    // Only a passage's slides depend on big text.
+    const bigText = entries.some((entry) => entry.song.passage)
+      ? (await this.store.getPresentationSettings(this.workspace_.id)).bigText
+      : false;
+    return entries.map((entry) => {
       const badge = songBadge(entry.song);
       return {
         itemId: entry.item.id,
@@ -1731,7 +1770,7 @@ export class Session {
         removed: entry.song.removedAt !== null,
         kind: songKind(entry.song),
         ...(badge ? { badge } : {}),
-        pieces: snapshotPieces(entry.song, entry.pieces),
+        pieces: snapshotPieces(entry.song, entry.pieces, bigText),
       };
     });
   }
@@ -1748,15 +1787,15 @@ export class Session {
         ? kept
         : null;
     }
-    const { linesPerPiece } = await this.store.getPresentationSettings(this.workspace_.id);
-    const pieces = songPieces(song, linesPerPiece);
+    const settings = await this.store.getPresentationSettings(this.workspace_.id);
+    const pieces = songPieces(song, settings);
     return {
       itemId: presented.itemId,
       pieceId: presented.pieceId,
       songId: song.id,
       title: song.title,
       kind: songKind(song),
-      pieces: snapshotPieces(song, pieces),
+      pieces: snapshotPieces(song, pieces, settings.bigText),
       background: await this.store.getSongBackground(song),
       websiteUrl: song.website?.url ?? null,
       previous: this.presentingPreviousContent,
@@ -1845,23 +1884,21 @@ export class Session {
         const song = await this.store.getSong(songId);
         if (song) befores.push(song);
       }
-      const linesBefore = (await this.store.getPresentationSettings(this.workspace_.id))
-        .linesPerPiece;
+      const settingsBefore = await this.store.getPresentationSettings(this.workspace_.id);
       const result = await change();
 
       this.workspace_ = (await this.store.getWorkspace()) ?? this.workspace_;
       const saved = await this.store.loadLiveState(this.workspace_.id);
       let live = saved && this.live_ ? { ...this.live_, ...pickIds(saved) } : (saved ?? this.live_);
-      const linesAfter = (await this.store.getPresentationSettings(this.workspace_.id))
-        .linesPerPiece;
+      const settingsAfter = await this.store.getPresentationSettings(this.workspace_.id);
       for (const before of befores) {
         const after = await this.store.getSong(before.id);
         if (!live || !after) continue;
         live = relocatePresented(
           live,
           before.id,
-          songPieces(before, linesBefore),
-          songPieces(after, linesAfter),
+          songPieces(before, settingsBefore),
+          songPieces(after, settingsAfter),
           this.nowIso(),
         );
       }
@@ -2020,6 +2057,7 @@ export class Session {
       scale: profile.scale,
       // Subtitles keep source-line boundaries and are never wrapped.
       wrap: kind === 'slideshow' && settings.wrapLongLines,
+      bigText: kind === 'slideshow' && settings.bigText,
       hideCursor: profile.hideCursor,
       background: {
         color: background.color,
@@ -2050,10 +2088,12 @@ export class Session {
       // as the words are not being spoken or sung at that moment (B12).
       const carriedPiece = carriedPieces?.find((piece) => piece.id === presented.pieceId);
       const slideIds = song.passage
-        ? passageSlides(song.passage).map((slide) => slide.id)
+        ? passageSlides(song.passage, settings.bigText).map((slide) => slide.id)
         : (carriedPieces ?? []).map((piece) => piece.id);
       const columns = song.passage
-        ? passageSlides(song.passage).find((slide) => slide.id === presented.pieceId)?.columns
+        ? passageSlides(song.passage, settings.bigText).find(
+            (slide) => slide.id === presented.pieceId,
+          )?.columns
         : carriedPiece?.passage?.columns;
       const page = { number: slideIds.indexOf(presented.pieceId) + 1, count: slideIds.length };
       const headers = song.passage
@@ -2090,7 +2130,7 @@ export class Session {
     } else if (presented && song) {
       const pieces = carriedPieces
         ? carriedPieces.map((piece) => ({ id: piece.id, lines: piece.lines }))
-        : songPieces(song, settings.linesPerPiece).map((piece) => ({
+        : songPieces(song, settings).map((piece) => ({
             id: piece.id,
             lines: piece.lines.map((l) => l.text),
           }));

@@ -260,6 +260,8 @@ export const admin: Record<keyof typeof en, string> = {
   'settings.notSetDefault': '未设定（内置默认值）',
   'settings.wrap': '长句自动换行',
   'settings.wrapHint': '一行太长放不下时，是否接到下一行，而不是缩小文字。',
+  'settings.bigText': '大字模式',
+  'settings.bigTextHint': '适合小屏幕：页边距更窄、字更大，每张幻灯片最多一节经文。',
   'settings.on': '开启',
   'settings.off': '关闭',
   'settings.builtIn': '内置默认值',

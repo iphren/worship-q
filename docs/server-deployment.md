@@ -372,6 +372,29 @@ fonts (Noto CJK, set to lines as tall as those of the fonts decks are made with)
 and Microsoft's free core fonts such as Trebuchet MS when they could be downloaded while
 building.
 
+Aptos, Office's default font since 2023, comes only with Office, so the image does not
+include it. Text in Aptos is set in Carlito instead, which is slightly narrower: lines can
+break a little later than in PowerPoint, but text stays on the slide.
+
+Any other font the image lacks is also set in a narrower one, so its text stays on the slide
+too: Liberation Sans Narrow for fonts whose names include Narrow or Condensed, Liberation
+Serif for well-known serif fonts such as Garamond, and Carlito for the rest. The
+slide then looks a little different from PowerPoint. Condensed fonts whose names do not say
+so, such as Oswald, can still come out wider than the original.
+
+To use a font the image lacks, put its files (`.ttf`, `.otf` or `.ttc`) in the `fonts` folder of the data directory,
+then reconvert the deck. No restart is needed:
+
+```sh
+docker compose -f apps/server/compose.yaml cp ./my-fonts/. worship-q:/data/fonts/
+```
+
+A font found there is used rather than its stand-in. Add only fonts whose licence allows
+installing them on a server: free fonts, such as those from Google Fonts, or fonts bought
+with a server licence. Microsoft's terms do not allow copying the fonts that come with
+Windows or Office, such as Aptos and Calibri, to a server; a server licence for them can be
+bought.
+
 ## Bible passages
 
 Desktops and phones show Bible passages through this server, which calls the Bible
@@ -383,7 +406,7 @@ never sent to a desktop or a phone, and the admin app shows only whether each is
 | YouVersion Platform | `WORSHIP_Q_YOUVERSION_KEY` | Register an app at developers.youversion.com; accept each publisher's licence (Biblica for NIV and the Chinese Contemporary Bible, Lockman for NASB) in the portal, or those versions answer 403 | NIVUK, Chinese Contemporary Bible (CCB, CCBT), Chinese Standard Bible (CSBS, CSBT), BSB |
 | API.Bible | `WORSHIP_Q_API_BIBLE_KEY` | api.bible; the Starter plan allows 5,000 calls a month for the whole church | NKJV, NLT, KJV, and NIVUK and the open Chinese Contemporary Bible as fallbacks |
 | ESV API | `WORSHIP_Q_ESV_KEY` | api.esv.org | ESV |
-| Free Use Bible API | — | No key | Chinese Union Version with New Punctuation (CUNP-S, CUNP-T), KJV, BSB, and the Chinese Contemporary Bible and Chinese Standard Bible as fallbacks |
+| Free Use Bible API | — | No key | Chinese Union Version with New Punctuation (CUNP-S, CUNP-T), KJV, BSB, the Swahili Neno and Unlocked Literal Bible (NEN, SWULB), and the Chinese Contemporary Bible and Chinese Standard Bible as fallbacks |
 
 The keys belong to the church, registered by the church for its own use, as each provider's
 terms require (see the Bible passages discovery, §4). Set them in `.env` beside the others

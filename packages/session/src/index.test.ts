@@ -1291,7 +1291,10 @@ describe('imported slide decks', () => {
   };
 
   it('has one piece per image, each slide counting as a block', async () => {
-    const pieces = songPieces({ lyrics: '', lineIds: [], deck, website: null }, 2);
+    const pieces = songPieces(
+      { lyrics: '', lineIds: [], deck, website: null },
+      { linesPerPiece: 2 },
+    );
     expect(pieces.map((p) => [p.id, p.blockIndex, p.indexInBlock, p.image])).toEqual([
       ['deck-a-001.jpg', 0, 0, 'deck-a-001.jpg'],
       ['deck-a-002.jpg', 1, 0, 'deck-a-002.jpg'],
@@ -1368,7 +1371,10 @@ describe('websites', () => {
   const website = { url: 'https://example.org/live' };
 
   it('has one piece, named by its address', () => {
-    const pieces = songPieces({ lyrics: '', lineIds: [], deck: null, website }, 2);
+    const pieces = songPieces(
+      { lyrics: '', lineIds: [], deck: null, website },
+      { linesPerPiece: 2 },
+    );
     expect(pieces).toEqual([
       {
         id: WEBSITE_PIECE_ID,
@@ -1492,9 +1498,12 @@ describe('video items (media uploads M5.4, M6.1)', () => {
   }
 
   it('has one piece, and is a video in the snapshot with its title and duration', async () => {
-    expect(songPieces({ lyrics: '', lineIds: [], deck: null, website: null, video }, 2)).toEqual([
-      { id: VIDEO_PIECE_ID, blockIndex: 0, indexInBlock: 0, lines: [] },
-    ]);
+    expect(
+      songPieces(
+        { lyrics: '', lineIds: [], deck: null, website: null, video },
+        { linesPerPiece: 2 },
+      ),
+    ).toEqual([{ id: VIDEO_PIECE_ID, blockIndex: 0, indexInBlock: 0, lines: [] }]);
     await presentVideo();
     const [item] = await session.snapshotItems();
     expect(item).toMatchObject({
@@ -1991,8 +2000,32 @@ describe('Bible passages (P5.1, P6.1, P6.2, P6.5, P7.2)', () => {
     await session.savePassage(entry.song.id, JSON.parse(JSON.stringify(mark)) as Passage);
     expect(session.live!.presented!.pieceId).toBe('v15:5');
     expect(
-      songPieces({ ...entry.song, passage: JSON.parse(JSON.stringify(mark)) }, 2).map((p) => p.id),
+      songPieces(
+        { ...entry.song, passage: JSON.parse(JSON.stringify(mark)) },
+        { linesPerPiece: 2 },
+      ).map((p) => p.id),
     ).toEqual(['v15:5']);
+  });
+
+  it('shows a verse at a time in big text, keeping the verse on screen when it changes', async () => {
+    const item = await session.addPassage(SUNDAY, mark, { present: true });
+    await session.updatePresentationSettings({ bigText: true });
+    const entry = (await session.viewLive())!.entries.find((e) => e.item.id === item!.id)!;
+    expect(entry.pieces.map((p) => p.id)).toEqual(['v15:5', 'v15:6']);
+    const snapshot = (await session.buildSnapshot('A'))!;
+    const carried = snapshot.items.find((i) => i.itemId === item!.id)!;
+    expect(carried.pieces[1]!.passage!.columns[0]!.units.map((u) => u.label)).toEqual(['6']);
+    await session.next();
+    expect(session.live!.presented!.pieceId).toBe('v15:6');
+    const frame = await session.frame(mediaUrl);
+    expect(frame.bigText).toBe(true);
+    expect(frame.passage!.page).toEqual({ number: 2, count: 2 });
+    expect(frame.passage!.columns[0]!.units.map((u) => u.label)).toEqual(['6']);
+    // Back to normal text: the slide holding verse 6, which also holds verse 5.
+    await session.updatePresentationSettings({ bigText: false });
+    expect(session.live!.presented!.pieceId).toBe('v15:5');
+    expect((await session.frame(mediaUrl)).passage!.page).toEqual({ number: 1, count: 1 });
+    expect((await session.frame(mediaUrl, 'subtitle')).bigText).toBe(false);
   });
 
   it('draws the slide side by side on the slideshow, and nothing on the subtitle overlay (B12)', async () => {

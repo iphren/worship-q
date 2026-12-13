@@ -219,6 +219,8 @@ export const desktop: Record<DesktopKey, string> = {
   'settings.linesPerPiece': '每张幻灯片行数',
   'settings.wrap': '长句自动换行',
   'settings.wrapHint': '歌词过长时自动换行，而不是缩小字体。',
+  'settings.bigText': '大字模式',
+  'settings.bigTextHint': '适合小屏幕：页边距更窄、字更大，每张幻灯片最多一节经文。',
   'settings.text': '文字',
   'settings.slideshow': '投影',
   'settings.font': '字体',

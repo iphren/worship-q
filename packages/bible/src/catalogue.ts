@@ -137,6 +137,20 @@ export const CATALOGUE: readonly CatalogueVersion[] = [
       { provider: 'freeuse', id: 'cmn_csbt' },
     ],
   },
+  {
+    id: 'NEN',
+    name: 'Neno: Bibilia Takatifu',
+    credit: 'Neno',
+    language: 'sw',
+    providers: [{ provider: 'freeuse', id: 'swh_bib' }],
+  },
+  {
+    id: 'SWULB',
+    name: 'Biblia Takatifu (Unlocked Literal Bible)',
+    credit: 'ULB',
+    language: 'sw',
+    providers: [{ provider: 'freeuse', id: 'swh_ulb' }],
+  },
 ];
 
 const BY_ID = new Map(CATALOGUE.map((version) => [version.id, version]));

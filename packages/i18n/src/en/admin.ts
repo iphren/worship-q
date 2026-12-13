@@ -268,6 +268,9 @@ export const admin = {
   'settings.wrap': 'Wrap long lines',
   'settings.wrapHint':
     'Whether a line too long for the screen continues on the next line instead of shrinking.',
+  'settings.bigText': 'Big text',
+  'settings.bigTextHint':
+    'For small screens: narrower margins, bigger text, and one Bible verse per slide.',
   'settings.on': 'On',
   'settings.off': 'Off',
   'settings.builtIn': 'Built-in default',

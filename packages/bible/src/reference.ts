@@ -101,11 +101,11 @@ export function fromUsfm(usfm: string): Reference | null {
 
 /**
  * The reference as a slide or run sheet shows it: `Mark 15:5–6`, `Genesis 1:31–2:3`,
- * `Psalms 23`, or in Chinese `马可福音 15:5-6`.
+ * `Psalms 23`, in Swahili `Yohana 3:16–17`, or in Chinese `马可福音 15:5-6`.
  */
 export function formatReference(reference: Reference, language: BibleLanguage = 'en'): string {
   const name = bookName(reference.book, language);
-  const dash = language === 'en' ? '–' : '-';
+  const dash = language.startsWith('zh') ? '-' : '–';
   const { chapter, verse, endChapter, endVerse } = reference;
   let numbers: string;
   if (verse === null) numbers = String(chapter);

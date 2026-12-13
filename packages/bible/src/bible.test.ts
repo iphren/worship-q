@@ -9,6 +9,7 @@ import {
   align,
   bookNames,
   budgetFor,
+  ONE_VERSE_BUDGET,
   chapterVerses,
   describeWarning,
   estimateLines,
@@ -86,6 +87,26 @@ describe('references (P1.2)', () => {
     expect(formatReference(mark)).toBe('Mark 15:5–6');
     expect(formatReference(mark, 'zh-Hans')).toBe('马可福音 15:5-6');
     expect(formatReference(mark, 'zh-Hant')).toBe('馬可福音 15:5-6');
+  });
+
+  it('formats and reads Swahili book names', () => {
+    expect(formatReference(verseReference('JHN', 3, 16, { verse: 17 }), 'sw')).toBe(
+      'Yohana 3:16–17',
+    );
+    expect(formatReference(chapterReference('PSA', 23), 'sw')).toBe('Zaburi 23');
+    expect(formatReference(verseReference('1CO', 13, 4), 'sw')).toBe('1 Wakorintho 13:4');
+    expect(parseReference('Yohana 3:16')).toMatchObject({ kind: 'reference' });
+    const names: [string, string][] = [
+      ['Mwanzo', 'GEN'],
+      ['Mambo ya Walawi', 'LEV'],
+      ['Matendo ya Mitume', 'ACT'],
+      ['1 Yohana', '1JN'],
+      ['Ufunuo', 'REV'],
+      ['Mdo', 'ACT'],
+    ];
+    for (const [name, book] of names) {
+      expect(BUILT_IN_NAMES.get(nameKey(name)), name).toBe(book);
+    }
   });
 
   it('formats one verse, a whole chapter and a range across chapters', () => {
@@ -559,6 +580,17 @@ describe('slides (§3.3)', () => {
     ).toHaveLength(2);
   });
 
+  it('shows one verse per slide in big text, a joined unit still whole', () => {
+    const en = verses(4, 'Short.');
+    const zh = [unit(1, [1], '一'), unit(1, [2, 3], '二三'), unit(1, [4], '四')];
+    const aligned = align(passage(en, zh));
+    expect(passagePieces(aligned)).toHaveLength(1);
+    const big = passagePieces(aligned, budgetFor(2, true));
+    expect(big.map((p) => p.rows.map((r) => r.key))).toEqual([['1:1'], ['1:2'], ['1:4']]);
+    expect(big[1]!.columns[0]!.units.map((u) => u.label)).toEqual(['2', '3']);
+    expect(budgetFor(1, true)).toBe(ONE_VERSE_BUDGET);
+  });
+
   it('keeps slide ids when the same passage is saved again', () => {
     const p = passage(verses(12, 'x'.repeat(59)));
     const first = passagePieces(align(p)).map((piece) => piece.id);
@@ -603,6 +635,14 @@ describe('the catalogue (P1.8)', () => {
     for (const version of CATALOGUE) {
       if (version.language === 'zh-Hans') expect(version.credit).toMatch(/（简）$/);
       if (version.language === 'zh-Hant') expect(version.credit).toMatch(/（繁）$/);
+    }
+  });
+
+  it('offers Swahili versions that need no key', () => {
+    const swahili = CATALOGUE.filter((version) => version.language === 'sw');
+    expect(swahili.map((version) => version.id)).toEqual(['NEN', 'SWULB']);
+    for (const version of swahili) {
+      expect(version.providers.some((entry) => entry.provider === 'freeuse')).toBe(true);
     }
     expect(CATALOGUE.find((version) => version.id === 'NIVUK')!.credit).toBe('NIV (UK)');
   });

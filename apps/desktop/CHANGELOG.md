@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.18.0](https://github.com/iphren/worship-q/compare/v2.17.2...v2.18.0) (2026-12-11)
+
+
+### Features
+
+* add a big text mode for small screens (protocol 12) ([9f9830b](https://github.com/iphren/worship-q/commit/9f9830b1510ed42e0fdabfeb1c68829f18d30d34))
+* **bible:** offer the Swahili Neno and Unlocked Literal Bible ([aa66c51](https://github.com/iphren/worship-q/commit/aa66c511ba1021feb0bcb0ab988bfd45d45bc142))
+* **desktop:** read the paths of copied files from the clipboard ([#67](https://github.com/iphren/worship-q/issues/67)) ([cbca5a6](https://github.com/iphren/worship-q/commit/cbca5a6d43cef137b52fe59ded01f4f302b07b5c))
+
+
+### Bug Fixes
+
+* **desktop:** Escape closes only the top dialog, after fields inside it ([dd99ec0](https://github.com/iphren/worship-q/commit/dd99ec0e53a0098cec5913e536b9bf4c20a6aeca))
+* **desktop:** open every red confirmation with Cancel focused ([9a679a2](https://github.com/iphren/worship-q/commit/9a679a25b470ca68b2f6a97f322bab2faff180c5))
+* **desktop:** open Go live confirmations with Cancel focused ([7f8108c](https://github.com/iphren/worship-q/commit/7f8108c17ba11dc3b40e854770769d79f3eabb7f))
+* **phone:** wrap long item titles in the live list ([7ff7471](https://github.com/iphren/worship-q/commit/7ff74717e8bd39ed3c8ab5f2353ba8fce5ac3826))
+* **renderer:** draw a big text Bible verse larger, up to 16 % of the height ([7195dd6](https://github.com/iphren/worship-q/commit/7195dd6592ffe776205e9710af977d5a2432a775))
+
 ## [2.17.2](https://github.com/iphren/worship-q/compare/v2.17.1...v2.17.2) (2026-12-02)
 
 

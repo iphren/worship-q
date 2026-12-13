@@ -1157,17 +1157,18 @@ describe('run sheets', () => {
 });
 
 describe('presentation settings', () => {
-  it('default to two lines per piece with wrapping on', async () => {
+  it('default to two lines per piece with wrapping on and big text off', async () => {
     expect(await store.getPresentationSettings(workspaceId)).toEqual({
       linesPerPiece: 2,
       wrapLongLines: true,
+      bigText: false,
     });
   });
 
   it('are saved one at a time', async () => {
     await store.updatePresentationSettings(workspaceId, { linesPerPiece: 4 });
     const settings = await store.updatePresentationSettings(workspaceId, { wrapLongLines: false });
-    expect(settings).toEqual({ linesPerPiece: 4, wrapLongLines: false });
+    expect(settings).toEqual({ linesPerPiece: 4, wrapLongLines: false, bigText: false });
     await store.updatePresentationSettings(workspaceId, { linesPerPiece: 3 });
     const rows = await driver.select<{ revision: number }>(
       `SELECT revision FROM setting WHERE key = 'linesPerPiece'`,
@@ -1194,10 +1195,20 @@ describe('presentation settings', () => {
     expect((await store.getPresentationSettings(workspaceId)).linesPerPiece).toBe(2);
   });
 
+  it('take big text from the church unless the workspace sets its own', async () => {
+    await store.setChurchSettings({ bigText: true });
+    expect((await store.getPresentationSettings(workspaceId)).bigText).toBe(true);
+    await store.updatePresentationSettings(workspaceId, { bigText: false });
+    expect((await store.getPresentationSettings(workspaceId)).bigText).toBe(false);
+    await store.updatePresentationSettings(workspaceId, { bigText: null });
+    expect((await store.getPresentationSettings(workspaceId)).bigText).toBe(true);
+  });
+
   it('keep what the church gave, as the workspace’s own, when leaving the church', async () => {
     await store.setChurchSettings({
       linesPerPiece: 3,
       wrapLongLines: false,
+      bigText: true,
       slideshowFontFamily: 'Church Sans',
       subtitleFontFamily: 'Church Serif',
     });
@@ -1208,6 +1219,7 @@ describe('presentation settings', () => {
     expect(await store.getWorkspaceSettings(workspaceId)).toEqual({
       linesPerPiece: 3,
       wrapLongLines: true,
+      bigText: true,
     });
     expect((await store.getOutputProfile(workspaceId)).fontFamily).toBe('Own Font');
     expect((await store.getOutputProfile(workspaceId, 'subtitle')).fontFamily).toBe('Church Serif');

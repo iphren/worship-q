@@ -66,9 +66,11 @@ import {
  * the instance keeps when an older desktop saves the website at the same address without it.
  * Version 11 adds `videoCaptions`, turning a YouTube video's captions on or off, which the
  * relay must know before it passes it on; a coordinator that knows it marks a YouTube video's
- * clock with `captions`, and the control is offered only then.
+ * clock with `captions`, and the control is offered only then. Version 12 adds the `bigText`
+ * presentation setting (smaller margins, bigger text, a Bible passage a verse at a time),
+ * which a build that knows it pulls again once.
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 /** The first protocol version that knows songs' `video` (U20). */
 export const VIDEO_PROTOCOL_VERSION = 5;
 /**
@@ -289,6 +291,7 @@ export const ChurchSettingsSchema = z
   .object({
     linesPerPiece: z.number().int().min(1).max(8),
     wrapLongLines: z.boolean(),
+    bigText: z.boolean(),
     slideshowFontFamily: z.string().nullable(),
     subtitleFontFamily: z.string().nullable(),
     /**
@@ -996,6 +999,8 @@ export interface OutputView {
     backgroundBuiltin?: BuiltinBackground | null;
     linesPerPiece: number;
     wrapLongLines: boolean;
+    /** Big text; absent from older servers, which means off. */
+    bigText?: boolean;
   } | null;
 }
 

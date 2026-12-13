@@ -92,6 +92,7 @@ const { app, recordings, presentationLog } = await buildServer({
           ...tools,
           workDir,
           profileDir: join(dataDir, 'libreoffice'),
+          fontDirs: [join(dataDir, 'fonts')],
         })
     : undefined,
   remoteDir: process.env.WORSHIP_Q_REMOTE_DIR ?? new URL('../remote', import.meta.url).pathname,

@@ -23,6 +23,7 @@ export function SettingsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <LinesPerPiece value={settings.linesPerPiece} onSaved={apply} />
           <WrapLongLines value={settings.wrapLongLines} onSaved={apply} />
+          <BigText value={settings.bigText} onSaved={apply} />
           <FontFamily
             settingKey="slideshowFontFamily"
             title={t('settings.slideshowFont')}
@@ -298,6 +299,35 @@ function WrapLongLines(props: {
       <select
         className={INPUT}
         aria-label={t('settings.wrap')}
+        value={props.value === undefined ? UNSET : props.value ? 'on' : 'off'}
+        disabled={action.busy}
+        onChange={(event) => void change(event.target.value)}
+      >
+        <option value={UNSET}>{t('settings.notSetDefault')}</option>
+        <option value="on">{t('settings.on')}</option>
+        <option value="off">{t('settings.off')}</option>
+      </select>
+      <ErrorText error={action.error} className="mt-2" />
+    </Setting>
+  );
+}
+
+function BigText(props: { value: boolean | undefined; onSaved(settings: ChurchSettings): void }) {
+  const action = useAction();
+  async function change(raw: string) {
+    const value = raw === UNSET ? null : raw === 'on';
+    const result = await action.run(() => api.setSetting('bigText', value));
+    if (result) props.onSaved(result.settings);
+  }
+  return (
+    <Setting
+      title={t('settings.bigText')}
+      hint={t('settings.bigTextHint')}
+      isSet={props.value !== undefined}
+    >
+      <select
+        className={INPUT}
+        aria-label={t('settings.bigText')}
         value={props.value === undefined ? UNSET : props.value ? 'on' : 'off'}
         disabled={action.busy}
         onChange={(event) => void change(event.target.value)}
