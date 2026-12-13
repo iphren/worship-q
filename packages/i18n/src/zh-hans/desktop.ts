@@ -611,6 +611,7 @@ export const desktop: Record<DesktopKey, string> = {
     '另一个应用正在使用剪贴板，所以无法读取复制的文件。请再试一次，或用“添加媒体”。',
   'paste.error.slow': '未能及时读取复制的文件。请稍后再试，或用“添加媒体”。',
   'paste.imageName': '粘贴的图片 {date} {time}',
+  'paste.readingImage': '正在读取复制的图片…',
   'paste.imageNameLabel': '名称',
   'paste.imageNameEmpty': '请输入图片名称。',
   'paste.imageSize': '{width} × {height} 像素',

@@ -16,9 +16,9 @@ import {
 } from '../platform/native';
 
 /**
- * What a paste's types say was copied. `files`: `Files` with neither `text/plain` nor
- * `text/html`, which is copied files or an image (C2). `files-with-text`: `Files` beside text,
- * as Excel copies. `maybe-files`: on Windows, a lone `text/uri-list`, which a locked clipboard
+ * What a paste's types say was copied. `files`: `Files` without `text/plain`, which is copied
+ * files or an image, HTML beside it included (C2, M2.3). `files-with-text`: `Files` beside
+ * text, as Excel copies. `maybe-files`: on Windows, a lone `text/uri-list`, which a locked clipboard
  * can give for copied files, but which could be a link. Items and the number of files are not
  * used: a file on a disconnected drive gives `Files` with neither.
  */
@@ -26,7 +26,9 @@ export type PasteKind = 'files' | 'files-with-text' | 'maybe-files' | 'other';
 
 export function pasteKind(types: readonly string[], windows: boolean): PasteKind {
   const text = types.includes('text/plain') || types.includes('text/html');
-  if (types.includes('Files')) return text ? 'files-with-text' : 'files';
+  // HTML alone beside `Files` is an image copied from a browser: the app's plain fields take
+  // only `text/plain`, so they would type nothing from it (M2.3).
+  if (types.includes('Files')) return types.includes('text/plain') ? 'files-with-text' : 'files';
   if (windows && types.includes('text/uri-list')) return text ? 'other' : 'maybe-files';
   return 'other';
 }
@@ -81,11 +83,17 @@ export type PasteError =
   | 'image-slow'
   | 'image-failed';
 
-/** What a page is given after a paste: files to check, an image, or why neither could be. */
+/**
+ * What a page is given after a paste: files to check, or why they could not be read. With no
+ * files, `image-reading` comes first, so the page can open its dialog at once, then the image,
+ * `no-image`, or why it could not be saved, each with the same `read` number (M2.3).
+ */
 export type PasteResult =
   | { kind: 'files'; paths: string[]; withoutPath: number }
-  | { kind: 'image'; image: SavedImage }
-  | { kind: 'error'; error: PasteError; detail?: string };
+  | { kind: 'image-reading'; read: number }
+  | { kind: 'image'; image: SavedImage; read: number }
+  | { kind: 'no-image'; read: number }
+  | { kind: 'error'; error: PasteError; detail?: string; read?: number };
 
 /** What a read gave: copied files, an image or none, or an error code. */
 export type ReadOutcome = { files: CopiedFiles } | { image: SavedImage | null } | { error: string };
@@ -97,7 +105,7 @@ export type ReadOutcome = { files: CopiedFiles } | { image: SavedImage | null } 
  * Locked, unreadable and late reads mean files are listed, so they are passed on (C8).
  */
 export function pasteResult(kind: PasteKind, outcome: ReadOutcome): PasteResult | null {
-  if ('image' in outcome) return outcome.image ? { kind: 'image', image: outcome.image } : null;
+  if ('image' in outcome) return null;
   if ('files' in outcome) {
     const { paths, withoutPath } = outcome.files;
     if (paths.length > 0) return { kind: 'files', paths, withoutPath };
@@ -117,13 +125,17 @@ export function pasteResult(kind: PasteKind, outcome: ReadOutcome): PasteResult 
 }
 
 /**
- * What the page is told after reading an image, which only follows a paste with `Files` and no
- * copied files (C9). An image that cannot be read is its own message, not copied files'.
+ * What the page is told after reading an image for read number `read`, which only follows a
+ * paste with `Files` and no copied files (C9). Always an answer, as the page's dialog may be
+ * waiting. An image that cannot be read is its own message, not copied files'.
  */
-export function imageResult(kind: PasteKind, outcome: ReadOutcome): PasteResult | null {
-  if (!('error' in outcome)) return pasteResult(kind, outcome);
+export function imageResult(read: number, outcome: ReadOutcome): PasteResult {
+  if (!('error' in outcome)) {
+    const image = 'image' in outcome ? outcome.image : null;
+    return image ? { kind: 'image', image, read } : { kind: 'no-image', read };
+  }
   const code = outcome.error;
-  const error = (error: PasteError): PasteResult => ({ kind: 'error', error });
+  const error = (error: PasteError): PasteResult => ({ kind: 'error', error, read });
   switch (code) {
     case 'image-too-large':
       return error(code);
@@ -137,9 +149,9 @@ export function imageResult(kind: PasteKind, outcome: ReadOutcome): PasteResult 
       return error('image-slow');
   }
   if (code.startsWith('failed:')) {
-    return { kind: 'error', error: 'image-failed', detail: code.slice('failed:'.length) };
+    return { kind: 'error', error: 'image-failed', detail: code.slice('failed:'.length), read };
   }
-  return pasteResult(kind, outcome);
+  return { kind: 'no-image', read };
 }
 
 /** Whether to look for an image: `Files` was pasted and no copied files were found (C9). */
@@ -182,12 +194,16 @@ export interface MediaPasteDeps {
  */
 export const PASTE_LIMIT_MS = 2500;
 
-/** How long the page waits for an image to be read and saved, which a large one takes. */
-export const IMAGE_LIMIT_MS = 15_000;
+/**
+ * How long the page waits for an image to be read and saved. A 100-megapixel one takes a few
+ * seconds in a packaged build, and more on a slow computer; the dialog is open meanwhile.
+ */
+export const IMAGE_LIMIT_MS = 30_000;
 
 export class MediaPaste {
   private target: PasteTarget | null = null;
   private reading = false;
+  private reads = 0;
 
   constructor(private readonly deps: MediaPasteDeps) {}
 
@@ -223,8 +239,13 @@ export class MediaPaste {
       this.deps.read().then((files) => ({ files })),
     );
     let result: PasteResult | null;
+    // The page's own dialog opens while an image is read, so it does not stop the answer.
+    let waiting = false;
     if (imageMayFollow(kind, outcome) && current()) {
+      const read = ++this.reads;
       const image = this.deps.readImage().then((image) => ({ image }));
+      target.receive({ kind: 'image-reading', read });
+      waiting = true;
       outcome = await this.limited(IMAGE_LIMIT_MS, image);
       if ('error' in outcome && outcome.error === 'timed-out') {
         // Saved after the page stopped waiting: nothing will take it.
@@ -233,12 +254,13 @@ export class MediaPaste {
           () => undefined,
         );
       }
-      result = imageResult(kind, outcome);
+      result = imageResult(read, outcome);
     } else {
       result = pasteResult(kind, outcome);
     }
     this.reading = false;
-    if (!current()) {
+    const still = waiting ? this.target === target && target.key === key : current();
+    if (!still) {
       if (result?.kind === 'image') this.deps.discard(result.image.path);
       return;
     }

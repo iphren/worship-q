@@ -99,7 +99,8 @@ every computer of the workspace.
   the image with a name such as "Pasted image 2026-12-08 10.42", which you can change: it
   becomes the item's title and the name **Download original** gives. Choose **Add image** to
   add it. If you copied files as well, the files are added instead. In a text field, an image
-  copied with text, such as from a web page, pastes as usual.
+  copied with text, such as Excel cells, pastes as text instead. A large image takes a few
+  seconds: the window says it is reading it, and **Cancel** works meanwhile.
 - **Two bars.** First a bar fills as the file is sent, with its percentage. Slides, PDFs and
   photos then show moving stripes while the server works on them. Videos are ready as soon as
   they are sent, or at once without a church server. In a run sheet the bars are on the item itself; in the library they

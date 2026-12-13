@@ -9,6 +9,7 @@ import {
   imageName,
   imageReview,
   namedReview,
+  pasteStep,
   suggestedImageName,
   prepareReview,
   reviewFile,
@@ -371,5 +372,71 @@ describe('reviewing a pasted image (M2.3)', () => {
     expect(name).toBe(t('paste.imageName', { date: '2026-11-30', time: '09.05' }));
     expect(name).not.toContain(':');
     expect(imageName(name)).toBe(`${name}.png`);
+  });
+});
+
+describe('what a page does with a paste (M2.3, M2.4)', () => {
+  const IMAGE = { path: '/data/pasted/1-0.png', bytes: MB, width: 10, height: 10 };
+  const name = () => 'Pasted image';
+  const reading = { kind: 'reading' as const, read: 3 };
+
+  it('opens the dialog while an image is read, then shows it there', () => {
+    expect(pasteStep(null, { kind: 'image-reading', read: 3 }, false, name)).toEqual({
+      show: reading,
+    });
+    expect(pasteStep(reading, { kind: 'image', image: IMAGE, read: 3 }, false, name)).toEqual({
+      show: { kind: 'image', image: IMAGE, name: 'Pasted image' },
+    });
+  });
+
+  it('removes an image read after Cancel, or for another read', () => {
+    expect(pasteStep(null, { kind: 'image', image: IMAGE, read: 3 }, false, name)).toEqual({
+      discard: IMAGE.path,
+    });
+    expect(
+      pasteStep(
+        { kind: 'reading', read: 4 },
+        { kind: 'image', image: IMAGE, read: 3 },
+        false,
+        name,
+      ),
+    ).toEqual({ discard: IMAGE.path });
+  });
+
+  it('closes the waiting dialog when there was no image, or says why it could not be saved', () => {
+    expect(pasteStep(reading, { kind: 'no-image', read: 3 }, false, name)).toEqual({ show: null });
+    expect(
+      pasteStep(reading, { kind: 'error', error: 'image-too-large', read: 3 }, false, name),
+    ).toEqual({ show: null, error: { error: 'image-too-large' } });
+  });
+
+  it('says nothing more after Cancel', () => {
+    expect(pasteStep(null, { kind: 'no-image', read: 3 }, false, name)).toEqual({});
+    expect(pasteStep(null, { kind: 'error', error: 'image-slow', read: 3 }, false, name)).toEqual(
+      {},
+    );
+  });
+
+  it('opens nothing while media is blocked, and the image that follows is removed', () => {
+    expect(pasteStep(null, { kind: 'image-reading', read: 3 }, true, name)).toEqual({
+      blocked: true,
+    });
+    expect(pasteStep(null, { kind: 'image', image: IMAGE, read: 3 }, true, name)).toEqual({
+      discard: IMAGE.path,
+    });
+    expect(
+      pasteStep(null, { kind: 'files', paths: ['/a.pdf'], withoutPath: 0 }, true, name),
+    ).toEqual({ blocked: true });
+  });
+
+  it('shows copied files and their errors as before', () => {
+    expect(
+      pasteStep(null, { kind: 'files', paths: ['/a.pdf'], withoutPath: 1 }, false, name),
+    ).toEqual({
+      show: { kind: 'files', copied: { paths: ['/a.pdf'], withoutPath: 1 } },
+    });
+    expect(pasteStep(null, { kind: 'error', error: 'locked' }, false, name)).toEqual({
+      error: { error: 'locked' },
+    });
   });
 });

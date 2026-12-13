@@ -62,23 +62,24 @@ The image choices M0.3 left open are proposed in the breakdown, under **Starting
 | M2.2 the chosen name | Built, not merged | Unit tests for the names in the breakdown, **Try again**, and files added by their path |
 | M2.3 thumbnail, name and paste rule | Built, not merged | Unit tests for images with and without text or HTML, in and outside fields, errors, late results and when **Add image** is enabled |
 | M2.4 removing temporary PNGs | Built, not merged | Unit tests for every ending; Rust tests for what may be deleted and startup |
-| M2.5 guides and walkthrough | Guides updated in all three languages; walkthrough open | Below |
+| M2.5 guides and walkthrough | Guides updated in all three languages; Mac walkthrough on 13 December, with two changes to try again | Below |
 
 ## Walkthrough (§4.4)
 
 | Case | Mac | Windows |
 | --- | --- | --- |
-| A screenshot (⌘⇧4 to the clipboard; Win+Shift+S and Print Screen) | Not tried | Not tried |
-| An image from a browser, with HTML beside it | Not tried | Not tried |
-| An image from an image editor, with and without transparency | Not tried | Not tried |
+| A screenshot (⌘⇧4 to the clipboard; Win+Shift+S and Print Screen) | Passed, 13 December | Not tried |
+| An image from a browser, with HTML beside it | Passed outside fields, 13 December | Not tried |
+| An image from an image editor, with and without transparency | Passed with transparency, from Preview or an editor, 13 December | Not tried |
 | An image from Photos, which may be a file | Not tried | Not tried |
-| Files and an image copied together: the files are added | Not tried | Not tried |
-| In a text field: a screenshot opens the dialog; an image with text pastes as usual | Not tried | Not tried |
-| Outside fields: an image with text or HTML opens the dialog | Not tried | Not tried |
-| The thumbnail matches; the name changes the title and **Download original**'s name | Not tried | Not tried |
-| Cancel has the focus; typing in **Name** moves no slide; an empty name disables **Add image** | Not tried | Not tried |
-| Over the byte limit, over 100 megapixels, and damaged: a message, no freeze | Not tried | Not tried |
-| Cancel, finished, cancelled, failed then **Try again**, failed then **Dismiss**: the PNG kept or removed as M2.4 says | Not tried | Not tried |
-| Quit or switch workspace with a failed upload: its PNG is removed on reopening, other workspaces' are left | Not tried | Not tried |
-| Three languages at the narrowest window | Not tried | Not tried |
+| Files and an image copied together: the files are added | A file from Finder gave the files list, 13 December | Not tried |
+| In a text field: a screenshot and a browser image open the dialog; Excel cells paste as text | A browser image first did nothing; changed on 13 December, not yet tried again | Not tried |
+| Outside fields: an image with text or HTML opens the dialog | Passed, 13 December | Not tried |
+| The thumbnail matches; the name changes the title and **Download original**'s name | Passed, a name with `/`, `:` and `.png` included, 13 December | Not tried |
+| Cancel has the focus; typing in **Name** moves no slide; an empty name disables **Add image** | Passed, 13 December | Not tried |
+| The dialog opens at once for a large image, saying it is reading it; Cancel while it reads | Changed on 13 December, not yet tried | Not tried |
+| Over the byte limit, over 100 megapixels, and damaged: a message, no freeze | Not tried: a 144-megapixel test image was made on 13 December | Not tried |
+| Cancel, finished, cancelled, failed then **Try again**, failed then **Dismiss**: the PNG kept or removed as M2.4 says | Passed, 13 December | Not tried |
+| Quit or switch workspace with a failed upload: its PNG is removed on reopening, other workspaces' are left | Quitting passed, 13 December; switching workspace not tried | Not tried |
+| Three languages at the narrowest window | Passed, 13 December | Not tried |
 

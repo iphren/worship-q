@@ -545,6 +545,7 @@
     "paste.imageNameLabel": "Name",
     "paste.imageSize": "{width} × {height} pixels",
     "paste.nothingToAdd": "None of these files can be added.",
+    "paste.readingImage": "Reading the copied image…",
     "paste.titleLibrary": "Add to the library",
     "paste.titleRunSheet": "Add to the run sheet for {date}",
     "paste.unreadable.one": "{count} copied file could not be read, so it is not listed. Use Add media to choose it.",

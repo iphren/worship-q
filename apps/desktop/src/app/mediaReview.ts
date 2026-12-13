@@ -5,6 +5,7 @@
  * queue would refuse. Nothing is sent, converted or played to make the list.
  */
 import { t } from '@worship-q/i18n/desktop';
+import type { PasteError, PasteResult } from '../lib/mediaPaste';
 import type { CopiedFiles, PastedFile, SavedImage } from '../platform/native';
 import { baseName, mediaKindOf, type MediaKind } from './media';
 import { queueProblem, type QueueChecks, type QueuedFile } from './uploads';
@@ -214,4 +215,55 @@ export function imageName(chosen: string): string | null {
   stem = tidy(Array.from(stem).slice(0, NAME_LIMIT).join(''));
   if (!stem) return null;
   return `${stem.replace(RESERVED, '$1_')}.png`;
+}
+
+/**
+ * What was pasted: copied files, an image being read with the dialog already open, or an image
+ * saved with the name first suggested (C9, M2.3).
+ */
+export type Pasted =
+  | { kind: 'files'; copied: CopiedFiles }
+  | { kind: 'reading'; read: number }
+  | { kind: 'image'; image: SavedImage; name: string };
+
+/**
+ * What a page does with a paste's result, given what its dialog shows now (`current`): show
+ * something else in it (`show`, null to close it), say why media is blocked or what went
+ * wrong, or remove an image no dialog is waiting for, such as one read after Cancel (M2.4).
+ */
+export interface PasteStep {
+  show?: Pasted | null;
+  blocked?: true;
+  error?: { error: PasteError; detail?: string };
+  discard?: string;
+}
+
+export function pasteStep(
+  current: Pasted | null,
+  result: PasteResult,
+  blocked: boolean,
+  name: () => string,
+): PasteStep {
+  const waiting = (read: number | undefined) =>
+    read !== undefined && current?.kind === 'reading' && current.read === read;
+  switch (result.kind) {
+    case 'files':
+      if (blocked) return { blocked: true };
+      return {
+        show: { kind: 'files', copied: { paths: result.paths, withoutPath: result.withoutPath } },
+      };
+    case 'image-reading':
+      if (blocked) return { blocked: true };
+      return { show: { kind: 'reading', read: result.read } };
+    case 'image':
+      if (!waiting(result.read)) return { discard: result.image.path };
+      return { show: { kind: 'image', image: result.image, name: name() } };
+    case 'no-image':
+      return waiting(result.read) ? { show: null } : {};
+    case 'error': {
+      const error = { error: result.error, ...(result.detail ? { detail: result.detail } : {}) };
+      if (result.read === undefined) return { error };
+      return waiting(result.read) ? { show: null, error } : {};
+    }
+  }
 }

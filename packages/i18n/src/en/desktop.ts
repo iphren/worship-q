@@ -659,6 +659,7 @@ export const desktop = {
   'paste.error.slow':
     'The copied files could not be read in time. Try again in a moment, or use Add media.',
   'paste.imageName': 'Pasted image {date} {time}',
+  'paste.readingImage': 'Reading the copied image…',
   'paste.imageNameLabel': 'Name',
   'paste.imageNameEmpty': 'Type a name for the image.',
   'paste.imageSize': '{width} × {height} pixels',

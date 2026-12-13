@@ -14,10 +14,11 @@ import {
   addPasted,
   namedReview,
   type AddDeps,
+  type Pasted,
   type Review,
   type ReviewFile,
 } from '../app/mediaReview';
-import { native, type CopiedFiles, type SavedImage } from '../platform/native';
+import { native, type SavedImage } from '../platform/native';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import { diskSize } from './VideoCleanup';
@@ -25,11 +26,11 @@ import { diskSize } from './VideoCleanup';
 /** Where pasted files go: the end of a run sheet, or the library only (C1). */
 export type PasteDestination = { kind: 'library' } | { kind: 'runSheet'; date: IsoDate };
 
-/** What was pasted: copied files, or an image saved with the name first suggested (C9). */
-export type Pasted =
-  { kind: 'files'; copied: CopiedFiles } | { kind: 'image'; image: SavedImage; name: string };
+export type { Pasted };
 
 export type PasteDialogState =
+  /** A pasted image is still being read and saved (M2.3). */
+  | { kind: 'reading' }
   | { kind: 'checking' }
   | {
       kind: 'ready';
@@ -66,6 +67,15 @@ export function pasteDialogView(
     destination.kind === 'library'
       ? t('paste.titleLibrary')
       : t('paste.titleRunSheet', { date: formatDate(destination.date) });
+  if (state.kind === 'reading') {
+    return {
+      title,
+      files: [],
+      notes: [t('paste.readingImage')],
+      addLabel: t('paste.addImage'),
+      canAdd: false,
+    };
+  }
   if (state.kind !== 'ready') {
     return {
       title,
@@ -104,7 +114,7 @@ export function MediaPasteDialog(props: {
   destination: PasteDestination;
   pasted: Pasted;
   /** Prepares the list (`prepareReview`, `imageReview`); its reason shows if it fails. */
-  prepare(pasted: Pasted): Promise<Review>;
+  prepare(pasted: Exclude<Pasted, { kind: 'reading' }>): Promise<Review>;
   /** Add's checks and the queue (M1.5). */
   add: AddDeps;
   /** The files were queued: the dialog closes. */
@@ -112,9 +122,15 @@ export function MediaPasteDialog(props: {
   onCancel(): void;
 }) {
   const { pasted, prepare } = props;
-  const [state, setState] = useState<PasteDialogState>({ kind: 'checking' });
+  const [state, setState] = useState<PasteDialogState>({
+    kind: pasted.kind === 'reading' ? 'reading' : 'checking',
+  });
   const [name, setName] = useState(pasted.kind === 'image' ? pasted.name : '');
   useEffect(() => {
+    if (pasted.kind === 'reading') return setState({ kind: 'reading' });
+    // The image has arrived in the open dialog: its suggested name goes in the field.
+    if (pasted.kind === 'image') setName(pasted.name);
+    setState({ kind: 'checking' });
     let open = true;
     prepare(pasted).then(
       (review) => open && setState({ kind: 'ready', review }),

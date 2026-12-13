@@ -8,16 +8,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useApp, useSession } from '../app/context';
 import {
   imageReview,
+  pasteStep,
   prepareReview,
   suggestedImageName,
   type AddDeps,
+  type Pasted,
   type Review,
   type ReviewDeps,
 } from '../app/mediaReview';
 import type { UploadTarget } from '../app/uploads';
 import { useMediaPasteTarget, type PasteError, type PasteResult } from '../lib/mediaPaste';
 import { native } from '../platform/native';
-import { MediaPasteDialog, type PasteDestination, type Pasted } from './MediaPasteDialog';
+import { MediaPasteDialog, type PasteDestination } from './MediaPasteDialog';
 
 const ERRORS: Record<PasteError, MessageKey> = {
   blocked: 'paste.error.blocked',
@@ -80,24 +82,27 @@ export function usePastedFiles(options: {
       }, 0);
     };
   }, []);
+  // Kept current at once, as an image's answer can follow the notice that it is being read.
+  const show = (next: Pasted | null) => {
+    pastedRef.current = next;
+    setPasted(next);
+  };
   const cancel = () => {
     if (pasted?.kind === 'image') discardImage(pasted.image.path);
-    setPasted(null);
+    // An image still being read is removed when it arrives (`pasteStep`).
+    show(null);
   };
 
   const receive = (result: PasteResult) => {
-    if (result.kind === 'error') return onMessage(pasteErrorMessage(result.error, result.detail));
-    // Media cannot be added now: say why, as **Add media…** does.
     const blocked = cloud.mediaBlocked();
-    if (blocked) {
-      if (result.kind === 'image') discardImage(result.image.path);
-      return onMessage(blocked);
-    }
-    setPasted(
-      result.kind === 'image'
-        ? { kind: 'image', image: result.image, name: suggestedImageName(new Date()) }
-        : { kind: 'files', copied: { paths: result.paths, withoutPath: result.withoutPath } },
+    const step = pasteStep(pastedRef.current, result, blocked !== null, () =>
+      suggestedImageName(new Date()),
     );
+    if (step.discard) discardImage(step.discard);
+    if (step.show !== undefined) show(step.show);
+    // Media cannot be added now: say why, as **Add media…** does.
+    if (step.blocked && blocked) onMessage(blocked);
+    if (step.error) onMessage(pasteErrorMessage(step.error.error, step.error.detail));
   };
   useMediaPasteTarget({ key, canAdd: options.canAdd }, receive);
 
@@ -106,7 +111,7 @@ export function usePastedFiles(options: {
     [cloud],
   );
   const prepare = useCallback(
-    async (content: Pasted): Promise<Review> =>
+    async (content: Exclude<Pasted, { kind: 'reading' }>): Promise<Review> =>
       content.kind === 'files'
         ? prepareReview(content.copied, review)
         : imageReview(content.image, await review.checks([content.image.path]), content.name),
@@ -132,7 +137,7 @@ export function usePastedFiles(options: {
       prepare={prepare}
       add={add}
       onAdded={() => {
-        setPasted(null);
+        show(null);
         onAdded?.();
       }}
       onCancel={cancel}

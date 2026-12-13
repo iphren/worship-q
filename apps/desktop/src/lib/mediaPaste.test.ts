@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CopiedFiles, SavedImage } from '../platform/native';
 import {
+  IMAGE_LIMIT_MS,
   MediaPaste,
+  PASTE_LIMIT_MS,
   isTextField,
   pasteKind,
   pastePlan,
@@ -25,7 +27,12 @@ describe('pasteKind', () => {
     expect(pasteKind(['text/plain', 'text/html', 'text/rtf', 'Files'], true)).toBe(
       'files-with-text',
     );
-    expect(pasteKind(['text/html', 'Files'], false)).toBe('files-with-text');
+  });
+
+  it('takes an image with only HTML beside it, as a browser copies one', () => {
+    // A plain field takes only text/plain, so nothing it would have typed is lost (M2.3).
+    expect(pasteKind(['text/html', 'Files'], false)).toBe('files');
+    expect(pasteKind(['Files', 'text/html'], true)).toBe('files');
   });
 
   it('leaves text, HTML and nothing alone', () => {
@@ -374,18 +381,38 @@ describe('MediaPaste', () => {
 describe('pasting a copied image (M2.3, C9)', () => {
   const IMAGE: SavedImage = { path: '/data/pasted/1-0.png', bytes: 1000, width: 64, height: 48 };
   const none = { paths: [], withoutPath: 0 };
+  const READING: PasteResult = { kind: 'image-reading', read: 1 };
 
-  it('looks for an image only when no files were copied, and hands it to the page', async () => {
+  /** Pastes `types`, finds no files, and starts reading an image. */
+  async function reading(types = ['Files'], on: object = BODY) {
     const t = setup();
     t.paste.register(t.target());
-    t.event(['Files']);
-    expect(t.images).toHaveLength(0);
+    t.event(types, on);
     t.reads[0]!.resolve(none);
     await t.settle();
+    return t;
+  }
+
+  it('tells the page an image is being read, then hands it over', async () => {
+    const t = await reading();
     expect(t.images).toHaveLength(1);
+    expect(t.received).toEqual([READING]);
     t.images[0]!.resolve(IMAGE);
     await t.settle();
-    expect(t.received).toEqual([{ kind: 'image', image: IMAGE }]);
+    expect(t.received).toEqual([READING, { kind: 'image', image: IMAGE, read: 1 }]);
+  });
+
+  it('numbers each read, so the page can tell a late one from the next', async () => {
+    const t = await reading();
+    t.images[0]!.resolve(null);
+    await t.settle();
+    t.event(['Files']);
+    t.reads[1]!.resolve(none);
+    await t.settle();
+    expect(t.received.filter((r) => r.kind === 'image-reading')).toEqual([
+      READING,
+      { kind: 'image-reading', read: 2 },
+    ]);
   });
 
   it('uses copied files before an image', async () => {
@@ -395,26 +422,32 @@ describe('pasting a copied image (M2.3, C9)', () => {
     t.reads[0]!.resolve({ paths: ['/a.png'], withoutPath: 0 });
     await t.settle();
     expect(t.images).toHaveLength(0);
-    expect(t.received[0]?.kind).toBe('files');
+    expect(t.received.map((r) => r.kind)).toEqual(['files']);
   });
 
-  it('says nothing when there is no image either', async () => {
-    const t = setup();
-    t.paste.register(t.target());
-    t.event(['Files']);
-    t.reads[0]!.resolve(none);
-    await t.settle();
+  it('tells the page when there was no image after all', async () => {
+    const t = await reading();
     t.images[0]!.resolve(null);
     await t.settle();
-    expect(t.received).toEqual([]);
+    expect(t.received).toEqual([READING, { kind: 'no-image', read: 1 }]);
   });
 
-  it('opens an image with text or HTML beside it outside fields, but pastes it as usual in one', async () => {
+  it('opens an image with only HTML beside it in a field, cancelling the paste', async () => {
     const t = setup();
     t.paste.register(t.target());
-    expect(t.event(['Files', 'text/html'], FIELD)).not.toHaveBeenCalled();
+    expect(t.event(['Files', 'text/html'], FIELD)).toHaveBeenCalledOnce();
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(1);
+  });
+
+  it('pastes an image with text beside it as usual in a field, and opens it outside one', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    const types = ['Files', 'text/html', 'text/plain'];
+    expect(t.event(types, FIELD)).not.toHaveBeenCalled();
     expect(t.reads).toHaveLength(0);
-    expect(t.event(['Files', 'text/html'])).not.toHaveBeenCalled();
+    expect(t.event(types)).not.toHaveBeenCalled();
     t.reads[0]!.resolve(none);
     await t.settle();
     expect(t.images).toHaveLength(1);
@@ -440,44 +473,37 @@ describe('pasting a copied image (M2.3, C9)', () => {
 
   it('passes on why an image could not be saved', async () => {
     const cases: [string, PasteResult | null][] = [
-      ['image-too-large', { kind: 'error', error: 'image-too-large' }],
-      ['image-unreadable', { kind: 'error', error: 'image-unreadable' }],
-      ['unreadable', { kind: 'error', error: 'image-unreadable' }],
+      ['image-too-large', { kind: 'error', error: 'image-too-large', read: 1 }],
+      ['image-unreadable', { kind: 'error', error: 'image-unreadable', read: 1 }],
+      ['unreadable', { kind: 'error', error: 'image-unreadable', read: 1 }],
       [
         'failed:No space left on device',
-        { kind: 'error', error: 'image-failed', detail: 'No space left on device' },
+        { kind: 'error', error: 'image-failed', detail: 'No space left on device', read: 1 },
       ],
-      ['locked', { kind: 'error', error: 'image-locked' }],
-      ['busy', { kind: 'error', error: 'image-slow' }],
-      ['timed-out', { kind: 'error', error: 'image-slow' }],
-      ['not-main', null],
+      ['locked', { kind: 'error', error: 'image-locked', read: 1 }],
+      ['busy', { kind: 'error', error: 'image-slow', read: 1 }],
+      ['timed-out', { kind: 'error', error: 'image-slow', read: 1 }],
+      ['not-main', { kind: 'no-image', read: 1 }],
     ];
     for (const [code, expected] of cases) {
-      const t = setup();
-      t.paste.register(t.target());
-      t.event(['Files']);
-      t.reads[0]!.resolve(none);
-      await t.settle();
+      const t = await reading();
       t.images[0]!.reject(new Error(code));
       await t.settle();
-      expect(t.received).toEqual(expected ? [expected] : []);
+      expect(t.received).toEqual([READING, expected]);
     }
   });
 
-  it('gives saving an image longer, and removes an image that comes too late', async () => {
-    const t = setup();
-    t.paste.register(t.target());
-    t.event(['Files']);
-    t.reads[0]!.resolve(none);
-    await t.settle();
-    expect(t.limits[1]).toBeGreaterThan(t.limits[0]!);
+  it('gives an image 30 s, and removes one that comes later', async () => {
+    const t = await reading();
+    expect(t.limits).toEqual([PASTE_LIMIT_MS, IMAGE_LIMIT_MS]);
+    expect(IMAGE_LIMIT_MS).toBe(30_000);
     t.timers[1]!();
     await t.settle();
-    expect(t.received).toEqual([{ kind: 'error', error: 'image-slow' }]);
+    expect(t.received).toEqual([READING, { kind: 'error', error: 'image-slow', read: 1 }]);
     t.images[0]!.resolve(IMAGE);
     await t.settle();
     expect(t.discarded).toEqual([IMAGE.path]);
-    expect(t.received).toHaveLength(1);
+    expect(t.received).toHaveLength(2);
   });
 
   it('removes an image that arrives after the destination changed', async () => {
@@ -489,19 +515,27 @@ describe('pasting a copied image (M2.3, C9)', () => {
     remove();
     t.images[0]!.resolve(IMAGE);
     await t.settle();
-    expect(t.received).toEqual([]);
+    expect(t.received).toEqual([READING]);
     expect(t.discarded).toEqual([IMAGE.path]);
   });
 
-  it('removes an image that arrives once a dialog has opened', async () => {
-    const t = setup();
-    t.paste.register(t.target());
-    t.event(['Files']);
-    t.reads[0]!.resolve(none);
-    await t.settle();
+  it("still hands an image over once the page's own dialog has opened for it", async () => {
+    const t = await reading();
     t.openDialog();
     t.images[0]!.resolve(IMAGE);
     await t.settle();
-    expect(t.discarded).toEqual([IMAGE.path]);
+    expect(t.received).toEqual([READING, { kind: 'image', image: IMAGE, read: 1 }]);
+    expect(t.discarded).toEqual([]);
+  });
+
+  it('does not look for an image once a dialog has opened before the files were read', async () => {
+    const t = setup();
+    t.paste.register(t.target());
+    t.event(['Files']);
+    t.openDialog();
+    t.reads[0]!.resolve(none);
+    await t.settle();
+    expect(t.images).toHaveLength(0);
+    expect(t.received).toEqual([]);
   });
 });

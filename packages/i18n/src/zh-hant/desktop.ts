@@ -594,6 +594,7 @@ export const desktop: Record<DesktopKey, string> = {
     '另一個應用程式正在使用剪貼簿，所以無法讀取複製的檔案。請再試一次，或用「新增媒體」。',
   'paste.error.slow': '未能及時讀取複製的檔案。請稍後再試，或用「新增媒體」。',
   'paste.imageName': '貼上的圖片 {date} {time}',
+  'paste.readingImage': '正在讀取複製的圖片…',
   'paste.imageNameLabel': '名稱',
   'paste.imageNameEmpty': '請輸入圖片名稱。',
   'paste.imageSize': '{width} × {height} 像素',
