@@ -939,7 +939,15 @@ export type FollowerToCoordinator = z.infer<typeof FollowerToCoordinatorSchema>;
 
 /** From the coordinator to the workspace's other devices. */
 export const CoordinatorToFollowerSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('snapshot'), snapshot: LiveSnapshotSchema }),
+  z.object({
+    type: z.literal('snapshot'),
+    snapshot: LiveSnapshotSchema,
+    /**
+     * When it was sent, by the coordinator's clock, so a browser output page can tell how far
+     * its own is from it; absent from older desktops.
+     */
+    sentAt: z.string().optional(),
+  }),
   z.object({
     type: z.literal('ack'),
     id: z.string(),
@@ -1149,7 +1157,7 @@ export type RelayToOutput =
   | { type: 'ready'; kind: OutputKind; look: OutputView['look'] }
   /** Nothing is live, or the coordinator is away; the last snapshot may be kept. */
   | { type: 'waiting' }
-  | { type: 'snapshot'; snapshot: LiveSnapshot }
+  | Extract<CoordinatorToFollower, { type: 'snapshot' }>
   | { type: 'pong' };
 
 /** A browser output link as Settings → Outputs lists it (D22). */

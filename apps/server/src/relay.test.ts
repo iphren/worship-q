@@ -1274,6 +1274,24 @@ describe('browser outputs (M7.3, M7.8)', () => {
     expect(page.socket.closed).toBe(4006);
   });
 
+  it('passes on when the coordinator sent each snapshot, for its clock', async () => {
+    const { desktop, output, instance, workspace } = await setup();
+    const a = desktop('Projector', { withHost: false });
+    const { token } = instance.createOutputLink(workspace.id, 'slideshow', 'Foyer');
+    const page = output(token);
+    const ask = a.socket.last<Extract<RelayToDesktop, { type: 'peer' }>>();
+    const say = (revision: number, sentAt: string, to?: string) =>
+      a.say({
+        type: 'toFollower',
+        to,
+        data: { type: 'snapshot', sentAt, snapshot: snapshot(revision, a.deviceId) },
+      });
+    say(3, '2026-10-11T09:00:20.000Z', ask.from);
+    expect(page.socket.last()).toMatchObject({ sentAt: '2026-10-11T09:00:20.000Z' });
+    say(4, '2026-10-11T09:00:25.000Z');
+    expect(page.socket.last()).toMatchObject({ sentAt: '2026-10-11T09:00:25.000Z' });
+  });
+
   it('refuses a wrong or revoked token', async () => {
     const { output, instance, workspace } = await setup();
     const wrong = output('nope');

@@ -445,6 +445,25 @@ describe('two desktops, one live state (M1.9, M1.10)', () => {
     expect(shown()).toBeCloseTo(20);
   });
 
+  it('says when each snapshot was sent, to everyone and to one that asks', async () => {
+    const { time, a, b } = await venue();
+    const last = (to: boolean) =>
+      a.sent
+        .filter((m) => m.type === 'toFollower')
+        .filter((m) => m.data.type === 'snapshot' && (m.to !== undefined) === to)
+        .at(-1)?.data;
+    time.advance(30_000);
+    await a.session.next();
+    await settle();
+    expect(last(false)).toMatchObject({ sentAt: time.now() });
+    // Connecting again asks for the snapshot: of an earlier change, but sent now.
+    b.disconnect();
+    time.advance(30_000);
+    b.connect();
+    await settle();
+    expect(last(true)).toMatchObject({ sentAt: time.now() });
+  });
+
   it('shows the follower a presented song it does not have, from the snapshot', async () => {
     const { a, b } = await venue();
     const only = await a.session.createSong({ title: 'Only on A', lyrics: 'alpha\nbeta' });

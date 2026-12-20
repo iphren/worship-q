@@ -16,6 +16,7 @@
  */
 import {
   type AudioSignal,
+  ClockGap,
   MIN_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   type HostToRemote,
@@ -104,8 +105,6 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 15000];
 const THUMBNAILS_IN_FLIGHT = 4;
 /** A seek the desktop has not shown is given up on after this long. */
 export const SEEK_WAIT_MS = 15_000;
-/** How many of the latest views the desktop's clock is learned from. */
-const CLOCK_SAMPLES = 20;
 /** The relay is pinged this often; a ping left unanswered means the connection is gone. */
 const PING_MS = 15_000;
 
@@ -155,11 +154,8 @@ export class RemoteConnection {
   private obsWatching = false;
   /** When the last view arrived, for OBS timers, which it gives as of sending. */
   viewReceivedAt = 0;
-  /**
-   * How far this phone's clock was ahead of the desktop's as each of the latest views of this
-   * connection arrived, in milliseconds, with the time it took to arrive.
-   */
-  private clockSamples: number[] = [];
+  /** How far this phone's clock is from the desktop's, as the views of this connection say. */
+  private readonly clockGap = new ClockGap();
   /** Let in since the last view: the next one may be from another desktop, with its own clock. */
   private clockRelearn = false;
   private readonly imageListeners = new Set<() => void>();
@@ -394,7 +390,9 @@ export class RemoteConnection {
       case 'view':
         this.attempt = 0;
         this.viewReceivedAt = Date.now();
-        this.learnClock(message.view.sentAt);
+        if (this.clockRelearn) this.clockGap.forget();
+        this.clockRelearn = false;
+        this.clockGap.learn(message.view.sentAt, this.viewReceivedAt);
         if (this.seekShown(message.view.video ?? null)) this.endSeek();
         return this.set({ kind: 'live', view: message.view });
       case 'searchResults':
@@ -621,24 +619,10 @@ export class RemoteConnection {
     return id;
   }
 
-  /** Learns how far this phone's clock is from the desktop's; older desktops do not say. */
-  private learnClock(sentAt: string | undefined): void {
-    if (this.clockRelearn) this.clockSamples = [];
-    this.clockRelearn = false;
-    const sample = sentAt === undefined ? NaN : this.viewReceivedAt - Date.parse(sentAt);
-    if (!Number.isFinite(sample)) return;
-    this.clockSamples = [...this.clockSamples, sample].slice(-CLOCK_SAMPLES);
-  }
-
-  /**
-   * The view's video with its clock, taken by the desktop, moved onto this phone's: by the
-   * smallest gap seen lately, which is the clock difference plus the quickest delivery.
-   */
+  /** The view's video with its clock, taken by the desktop, moved onto this phone's. */
   private get viewVideo(): RemoteVideo | null {
     const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
-    if (!video || this.clockSamples.length === 0) return video;
-    const at = Date.parse(video.at) + Math.min(...this.clockSamples);
-    return { ...video, at: new Date(at).toISOString() };
+    return video && this.clockGap.toHere(video);
   }
 
   /** The presented video for the controls: already where the last seek will put it. */

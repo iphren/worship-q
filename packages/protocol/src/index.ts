@@ -2,6 +2,7 @@ export * from '@worship-q/bible';
 export * from './audio';
 export * from './badges';
 export * from './bible';
+export * from './clock';
 export * from './invitation';
 export * from './admin';
 export * from './obs';

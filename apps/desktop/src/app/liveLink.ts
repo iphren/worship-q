@@ -24,6 +24,7 @@ import {
 import {
   ConnectedDeviceSchema,
   CoordinatorToFollowerSchema,
+  type CoordinatorToFollower,
   FollowerToCoordinatorSchema,
   type Capabilities,
   type CommandOrigin,
@@ -740,6 +741,12 @@ export class LiveLink {
     }, wait);
   }
 
+  /** A message as it is sent now: a snapshot says when, for browser output pages' clocks. */
+  private stamped(message: CoordinatorToFollower): CoordinatorToFollower {
+    if (message.type !== 'snapshot') return message;
+    return { ...message, sentAt: new Date(this.now()).toISOString() };
+  }
+
   private async publishNow(): Promise<void> {
     const coordinator = this.coordinator;
     if (!coordinator) return;
@@ -753,7 +760,7 @@ export class LiveLink {
     // Still sent: the relay and followers refuse it, but the warning here says why.
     const checked = CoordinatorToFollowerSchema.safeParse(outbound.message);
     if (!checked.success) console.warn('Published a malformed snapshot', checked.error.issues);
-    this.deps.send({ type: 'toFollower', data: outbound.message });
+    this.deps.send({ type: 'toFollower', data: this.stamped(outbound.message) });
     this.announcePresence();
     this.scheduleBackup();
   }
@@ -877,7 +884,7 @@ export class LiveLink {
         await this.publishNow();
       }
       for (const out of received.outbound) {
-        this.deps.send({ type: 'toFollower', to: out.to, data: out.message });
+        this.deps.send({ type: 'toFollower', to: out.to, data: this.stamped(out.message) });
       }
       return;
     }
