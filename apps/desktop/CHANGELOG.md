@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.18.1](https://github.com/iphren/worship-q/compare/v2.18.0...v2.18.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* keep a video in step on a laptop joining late and in the admin preview ([a52b900](https://github.com/iphren/worship-q/commit/a52b900dd6b27683613ee4bbdcf191480c6af0da))
+* **output:** play a video in step when the page's clock is off ([0818862](https://github.com/iphren/worship-q/commit/08188629953677cdb723c201be557a2e1108dea3))
+* **phone:** show a video where it is when the phone's clock is off ([cb20a84](https://github.com/iphren/worship-q/commit/cb20a8483585290f66a2d20d98244340a78763f5))
+
 ## [2.18.0](https://github.com/iphren/worship-q/compare/v2.17.2...v2.18.0) (2026-12-11)
 
 
