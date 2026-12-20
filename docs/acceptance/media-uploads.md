@@ -52,10 +52,11 @@ interfaces have no automated tests; they are covered by the walkthrough.
 - **Older desktops in snapshots.** Desktops declare a `videos` capability; the relay (on the
   server and the LAN host alike) sends those without it each video item as a slide deck with
   no pages, instead of tracking protocol versions per message.
-- **Clocks.** Followers learn the coordinator's clock from the `updatedAt` of the changes it
-  sends (the smallest gap seen lately) and move the video clock onto their own. Phones and
-  browser output pages do the same with the time each view or snapshot was sent (`sentAt`), by
-  the clock of the desktop it came from.
+- **Clocks.** Followers, phones and browser output pages learn the clock of the desktop they
+  hear from by when it sent each snapshot or view (`sentAt`, the smallest gap seen lately), and
+  move the video clock onto their own (`ClockGap`). From a desktop that does not say, followers
+  use the `updatedAt` of its changes. The admin app's live preview goes by the server's clock,
+  which the server keeps in step with the coordinator's the same way.
 - **The localhost slideshow page** (Settings → Browser outputs) plays a video item from this
   computer's copy, served by the app in byte ranges (`overlay.rs` `/videos/`).
 - **Browser slideshow pages play the sound**, the localhost page and the links alike. A browser

@@ -1593,6 +1593,20 @@ describe('video items (media uploads M5.4, M6.1)', () => {
     },
   );
 
+  it('shows where a video is when joining an older coordinator long after its last change', async () => {
+    await presentVideo();
+    await session.videoPlay(true);
+    // Nothing has changed since, so the snapshot's times say nothing about the clocks.
+    env.advance(30_000);
+    const follower = (await Session.open(store, { now: () => env.date() }, 'UTC')).session;
+    // This computer was presenting something of its own before.
+    await follower.next();
+    const before = { ...(await session.buildSnapshot('A'))!, revision: 1 };
+    follower.follow({ send: () => undefined });
+    await follower.applySnapshot(before);
+    expect(videoPosition(follower.video!, env.date().toISOString())).toBeCloseTo(30);
+  });
+
   it('previews a video without changing the live state, then presents it from where it was left', async () => {
     await presentVideo();
     await session.videoSeek({ seconds: 42 });

@@ -81,7 +81,8 @@ export interface LiveStatus {
 
 /** The server's copy of the live state (plan M4.1). */
 export interface LiveBackupApi {
-  put(snapshot: LiveSnapshot, grants: WorkspaceGrant[]): Promise<void>;
+  /** `sentAt` is when it is sent, by this device's clock. */
+  put(snapshot: LiveSnapshot, grants: WorkspaceGrant[], sentAt: string): Promise<void>;
   get(): Promise<{ snapshot: LiveSnapshot | null; grants: WorkspaceGrant[] }>;
 }
 
@@ -741,7 +742,7 @@ export class LiveLink {
     }, wait);
   }
 
-  /** A message as it is sent now: a snapshot says when, for browser output pages' clocks. */
+  /** A message as it is sent now: a snapshot says when, so others can tell this clock. */
   private stamped(message: CoordinatorToFollower): CoordinatorToFollower {
     if (message.type !== 'snapshot') return message;
     return { ...message, sentAt: new Date(this.now()).toISOString() };
@@ -791,7 +792,8 @@ export class LiveLink {
       const due = this.backupDue;
       this.backupDue = null;
       if (due && this.coordinator) {
-        void this.deps.backup?.put(due, this.grants).catch(() => undefined);
+        const sentAt = new Date(this.now()).toISOString();
+        void this.deps.backup?.put(due, this.grants, sentAt).catch(() => undefined);
       }
     }, BACKUP_DELAY_MS);
   }
@@ -901,7 +903,7 @@ export class LiveLink {
     for (const event of this.follower.receive(message.data)) {
       switch (event.kind) {
         case 'snapshot':
-          await this.deps.session.applySnapshot(event.snapshot);
+          await this.deps.session.applySnapshot(event.snapshot, event.sentAt);
           // A snapshot while the relay names no coordinator comes over the LAN from one the
           // server cannot see (D14); the relay's word stands, and the watch would say lost
           // again a moment later anyway.

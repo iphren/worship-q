@@ -9,6 +9,14 @@ const CLOCK_SAMPLES = 20;
  */
 export class ClockGap {
   private samples: number[] = [];
+  private source: string | null = null;
+
+  /** As `learn`, from the computer named `source`; another one's clock is learned afresh. */
+  learnFrom(source: string, sentAt: string | undefined, receivedAt: number): void {
+    if (source !== this.source) this.forget();
+    this.source = source;
+    this.learn(sentAt, receivedAt);
+  }
 
   /** A message sent at `sentAt`, by the other computer's clock, arrived at `receivedAt`. */
   learn(sentAt: string | undefined, receivedAt: number): void {

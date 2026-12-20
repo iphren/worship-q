@@ -6,6 +6,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_EXPIRY_MS, isExpired } from '@worship-q/live-state';
 import {
+  ClockGap,
   ChurchSettingsSchema,
   LIBRARY_TYPES,
   LiveSnapshotSchema,
@@ -1686,15 +1687,23 @@ export class Instance {
   // ── Live state backup (M4.1) ─────────────────────────────────────────────
 
   /**
+   * How far the server's clock is from each workspace's coordinator's, learned as its
+   * snapshots arrive. Kept in memory: after a restart it is learned from the next one.
+   */
+  private readonly liveClocks = new Map<string, ClockGap>();
+
+  /**
    * Keeps the coordinator's latest snapshot and the workspace's grant list. An older
    * revision from the same coordinator never replaces a newer one; another coordinator's
-   * snapshot always does, since the relay made it the coordinator.
+   * snapshot always does, since the relay made it the coordinator. `sentAt` is when it was
+   * sent, by the coordinator's clock.
    */
   putLive(
     workspaceId: string,
     deviceId: string,
     snapshot: LiveSnapshot,
     grants: readonly WorkspaceGrant[],
+    sentAt?: string,
   ): boolean {
     const current = this.getLive(workspaceId);
     if (
@@ -1720,7 +1729,21 @@ export class Instance {
         deviceId,
         this.now(),
       );
+    const clock = this.liveClocks.get(workspaceId) ?? new ClockGap();
+    clock.learnFrom(snapshot.coordinatorId, sentAt, Date.parse(this.now()));
+    this.liveClocks.set(workspaceId, clock);
     return true;
+  }
+
+  /**
+   * The kept snapshot with the video's clock, taken by the coordinator, moved onto the
+   * server's, for the admin app. A desktop that takes over is given it as it was kept.
+   */
+  onServerClock(workspaceId: string, snapshot: LiveSnapshot): LiveSnapshot {
+    const { video } = snapshot.state;
+    const clock = this.liveClocks.get(workspaceId);
+    if (!video || !clock) return snapshot;
+    return { ...snapshot, state: { ...snapshot.state, video: clock.toHere(video) } };
   }
 
   /** The kept snapshot, or null when there is none or it has expired (D6, four hours). */

@@ -9,13 +9,10 @@ type SnapshotMessage = Extract<RelayToOutput, { type: 'snapshot' }>;
  */
 export class SnapshotReader {
   private readonly gap = new ClockGap();
-  private coordinatorId: string | null = null;
 
   read(message: SnapshotMessage, receivedAt: number): LiveSnapshot {
     const { snapshot } = message;
-    if (snapshot.coordinatorId !== this.coordinatorId) this.gap.forget();
-    this.coordinatorId = snapshot.coordinatorId;
-    this.gap.learn(message.sentAt, receivedAt);
+    this.gap.learnFrom(snapshot.coordinatorId, message.sentAt, receivedAt);
     const { video } = snapshot.state;
     if (!video) return snapshot;
     const here = this.gap.toHere(video);

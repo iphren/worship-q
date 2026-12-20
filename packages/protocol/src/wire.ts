@@ -943,8 +943,8 @@ export const CoordinatorToFollowerSchema = z.discriminatedUnion('type', [
     type: z.literal('snapshot'),
     snapshot: LiveSnapshotSchema,
     /**
-     * When it was sent, by the coordinator's clock, so a browser output page can tell how far
-     * its own is from it; absent from older desktops.
+     * When it was sent, by the coordinator's clock, so whoever takes it can tell how far its
+     * own is from it; absent from older desktops.
      */
     sentAt: z.string().optional(),
   }),

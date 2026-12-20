@@ -830,7 +830,12 @@ export async function buildServer(config: ServerConfig) {
 
     api.put('/api/v1/live', async (request, reply) => {
       const parsed = z
-        .object({ snapshot: LiveSnapshotSchema, grants: z.array(WorkspaceGrantSchema).default([]) })
+        .object({
+          snapshot: LiveSnapshotSchema,
+          grants: z.array(WorkspaceGrantSchema).default([]),
+          /** When it was sent, by the coordinator's clock; absent from older desktops. */
+          sentAt: z.string().optional(),
+        })
         .safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid-snapshot' });
       const device = request.device!;
@@ -839,6 +844,7 @@ export async function buildServer(config: ServerConfig) {
         device.id,
         parsed.data.snapshot,
         parsed.data.grants,
+        parsed.data.sentAt,
       );
       return { stored };
     });

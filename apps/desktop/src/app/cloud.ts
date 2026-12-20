@@ -1675,8 +1675,8 @@ export class CloudController {
     const backup: LiveBackupApi | null = isPublic
       ? null
       : {
-          put: (snapshot: LiveSnapshot, grants: WorkspaceGrant[]) =>
-            this.call('PUT', '/api/v1/live', { snapshot, grants }).then(() => undefined),
+          put: (snapshot: LiveSnapshot, grants: WorkspaceGrant[], sentAt: string) =>
+            this.call('PUT', '/api/v1/live', { snapshot, grants, sentAt }).then(() => undefined),
           get: () =>
             this.call<{ snapshot: LiveSnapshot | null; grants: WorkspaceGrant[] }>(
               'GET',

@@ -50,6 +50,7 @@ import {
   Switch,
   When,
 } from '../ui';
+import { LiveViewReader } from '../liveView';
 import { SlideshowPreview, SubtitleBar } from '../preview';
 import { useAction, useLoad } from '../useLoad';
 import { DEVICES_POLL_MS, DeviceRow } from './Devices';
@@ -470,7 +471,15 @@ function PlanGroup(props: { title: string; hint?: string; items: ReactNode[] }) 
 const LIVE_POLL_MS = 5000;
 
 function LiveSection({ id }: { id: string }) {
-  const live = useLoad(() => api.live(id), [id], LIVE_POLL_MS);
+  const [reader] = useState(() => new LiveViewReader());
+  const live = useLoad(
+    async () => {
+      const view = await api.live(id);
+      return reader.read(view, Date.now());
+    },
+    [id],
+    LIVE_POLL_MS,
+  );
   const view: AdminLiveView | null = live.data;
   return (
     <Card>

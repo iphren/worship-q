@@ -575,7 +575,8 @@ export async function registerAdminRoutes(app: FastifyInstance, config: AdminCon
         const peer = relay.peers(workspace.id).find((p) => p.deviceId === coordinatorId);
         return {
           live: true,
-          snapshot: live.snapshot,
+          snapshot: instance.onServerClock(workspace.id, live.snapshot),
+          sentAt: instance.now(),
           coordinator: {
             deviceId: coordinatorId,
             name: peer?.name ?? instance.getDevice(coordinatorId)?.name ?? null,

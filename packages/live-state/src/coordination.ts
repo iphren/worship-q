@@ -185,8 +185,11 @@ export class Coordinator {
 }
 
 export type FollowerEvent =
-  /** A newer snapshot: the host makes it the live state. */
-  | { kind: 'snapshot'; snapshot: LiveSnapshot }
+  /**
+   * A newer snapshot: the host makes it the live state. `sentAt` is when it was sent, by the
+   * coordinator's clock; absent from older ones.
+   */
+  | { kind: 'snapshot'; snapshot: LiveSnapshot; sentAt?: string }
   | { kind: 'ack'; id: string; applied: boolean }
   /** A snapshot was missed: the host sends this to the coordinator. */
   | { kind: 'send'; message: FollowerToCoordinator }
@@ -251,7 +254,8 @@ export class Follower {
           snapshot.revision > current.revision;
         if (!newer) return [];
         this.snapshot_ = snapshot;
-        return [{ kind: 'snapshot', snapshot }];
+        const { sentAt } = message;
+        return [{ kind: 'snapshot', snapshot, ...(sentAt !== undefined ? { sentAt } : {}) }];
       }
       case 'ack':
         this.pending.delete(message.id);

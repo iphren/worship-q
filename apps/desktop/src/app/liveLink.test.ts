@@ -62,11 +62,17 @@ function directory(): RelayDirectory & { tokens: Map<string, { id: string; name:
   };
 }
 
-function backupStore(): LiveBackupApi & { stored: LiveSnapshot | null; grants: WorkspaceGrant[] } {
+function backupStore(): LiveBackupApi & {
+  stored: LiveSnapshot | null;
+  grants: WorkspaceGrant[];
+  sentAt: string | null;
+} {
   const store = {
     stored: null as LiveSnapshot | null,
     grants: [] as WorkspaceGrant[],
-    put: async (snapshot: LiveSnapshot, grants: WorkspaceGrant[]) => {
+    sentAt: null as string | null,
+    put: async (snapshot: LiveSnapshot, grants: WorkspaceGrant[], sentAt: string) => {
+      store.sentAt = sentAt;
       store.stored = snapshot;
       store.grants = grants;
     },
@@ -443,6 +449,44 @@ describe('two desktops, one live state (M1.9, M1.10)', () => {
     await a.session.videoSeek({ seconds: 20 });
     await settle();
     expect(shown()).toBeCloseTo(20);
+  });
+
+  it.each([
+    ['20 s ahead', 20_000],
+    ['20 s behind', -20_000],
+    ['the same', 0],
+  ])('shows a laptop joining mid-video where it is, with a clock %s', async (_name, skew) => {
+    const { time, relay, dir, a } = await venue();
+    const clip = await a.session.createSong({
+      title: 'Clip',
+      website: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', durationSeconds: 200 },
+    });
+    await a.session.addSong(SUNDAY, clip.id);
+    const entry = (await a.session.viewLive())!.entries[1]!;
+    await a.session.play(entry.item.id, entry.pieces[0]!.id);
+    await a.session.videoPlay(true);
+    await settle();
+    time.advance(30_000);
+
+    const theirs: Clock = {
+      now: () => new Date(time.ms() + skew).toISOString(),
+      date: () => new Date(time.ms() + skew),
+      ms: () => time.ms() + skew,
+      advance: time.advance,
+    };
+    const late = await desktop('Late', theirs, relay, dir, null);
+    await settle();
+    expect(late.session.video).toMatchObject({ playing: true });
+    expect(videoPosition(late.session.video!, theirs.now())).toBeCloseTo(30, 1);
+    expect(videoPosition(a.session.video!, time.now())).toBeCloseTo(30, 1);
+  });
+
+  it('tells the server when it sent the copy it keeps', async () => {
+    const { time, a, backup } = await venue();
+    time.advance(30_000);
+    await a.session.next();
+    await vi.waitFor(() => expect(slide(a.session)).toBe(backup!.stored?.presented?.pieceId), 5000);
+    expect(backup!.sentAt).toBe(time.now());
   });
 
   it('says when each snapshot was sent, to everyone and to one that asks', async () => {
