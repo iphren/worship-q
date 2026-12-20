@@ -644,6 +644,11 @@ export interface RemoteSongResult {
 
 /** What a remote controller is shown of the live presentation. */
 export interface RemoteView {
+  /**
+   * When this view was sent, by the sending desktop's clock, so a phone can tell how far its
+   * own is from it; absent from older desktops.
+   */
+  sentAt?: string;
   workspaceName: string;
   status: 'live' | 'ended';
   date: string | null;
@@ -667,6 +672,7 @@ export interface RemoteView {
     playing: boolean;
     /** Seconds into the video at `at`. */
     position: number;
+    /** By the sending desktop's clock, as `sentAt` is. */
     at: string;
     durationSeconds: number;
     /** A YouTube video's captions (protocol 11): absent where they cannot be turned on. */

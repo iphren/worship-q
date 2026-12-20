@@ -53,7 +53,8 @@ interfaces have no automated tests; they are covered by the walkthrough.
   server and the LAN host alike) sends those without it each video item as a slide deck with
   no pages, instead of tracking protocol versions per message.
 - **Clocks.** Followers learn the coordinator's clock from the `updatedAt` of the changes it
-  sends (the smallest gap seen lately) and move the video clock onto their own.
+  sends (the smallest gap seen lately) and move the video clock onto their own. Phones do the
+  same with the time each view was sent (`sentAt`), by the clock of the desktop they reach.
 - **The localhost slideshow page** (Settings → Browser outputs) plays a video item from this
   computer's copy, served by the app in byte ranges (`overlay.rs` `/videos/`).
 - **Browser slideshow pages play the sound**, the localhost page and the links alike. A browser

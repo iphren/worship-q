@@ -104,12 +104,17 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 15000];
 const THUMBNAILS_IN_FLIGHT = 4;
 /** A seek the desktop has not shown is given up on after this long. */
 export const SEEK_WAIT_MS = 15_000;
+/** How many of the latest views the desktop's clock is learned from. */
+const CLOCK_SAMPLES = 20;
 /** The relay is pinged this often; a ping left unanswered means the connection is gone. */
 const PING_MS = 15_000;
 
 type RemoteVideo = NonNullable<RemoteView['video']>;
 
-/** Where a video is at `now`, in seconds: a playing one moves on, up to its end if known. */
+/**
+ * Where a video is at `now`, in seconds: a playing one moves on, up to its end if known. Its
+ * clock must be on this phone's, as `RemoteConnection.video` gives it.
+ */
 export function remoteVideoPosition(video: RemoteVideo, now: number): number {
   const elapsed = video.playing ? Math.max(0, (now - Date.parse(video.at)) / 1000) : 0;
   const position = video.position + elapsed;
@@ -150,6 +155,13 @@ export class RemoteConnection {
   private obsWatching = false;
   /** When the last view arrived, for OBS timers, which it gives as of sending. */
   viewReceivedAt = 0;
+  /**
+   * How far this phone's clock was ahead of the desktop's as each of the latest views of this
+   * connection arrived, in milliseconds, with the time it took to arrive.
+   */
+  private clockSamples: number[] = [];
+  /** Let in since the last view: the next one may be from another desktop, with its own clock. */
+  private clockRelearn = false;
   private readonly imageListeners = new Set<() => void>();
   /** Live audio signals from the broadcaster, for this phone's **Listen** (M4.4). */
   private readonly audioListeners = new Set<(signal: AudioSignal) => void>();
@@ -363,6 +375,7 @@ export class RemoteConnection {
         this.store.setGrant(message.grant);
         // The invitation is used up; reconnecting, or reloading the page, uses the grant.
         this.invite = null;
+        this.clockRelearn = true;
         this.link.inviteUsed?.();
         this.attempt = 0;
         if (this.obsWatching)
@@ -381,6 +394,7 @@ export class RemoteConnection {
       case 'view':
         this.attempt = 0;
         this.viewReceivedAt = Date.now();
+        this.learnClock(message.view.sentAt);
         if (this.seekShown(message.view.video ?? null)) this.endSeek();
         return this.set({ kind: 'live', view: message.view });
       case 'searchResults':
@@ -607,9 +621,29 @@ export class RemoteConnection {
     return id;
   }
 
+  /** Learns how far this phone's clock is from the desktop's; older desktops do not say. */
+  private learnClock(sentAt: string | undefined): void {
+    if (this.clockRelearn) this.clockSamples = [];
+    this.clockRelearn = false;
+    const sample = sentAt === undefined ? NaN : this.viewReceivedAt - Date.parse(sentAt);
+    if (!Number.isFinite(sample)) return;
+    this.clockSamples = [...this.clockSamples, sample].slice(-CLOCK_SAMPLES);
+  }
+
+  /**
+   * The view's video with its clock, taken by the desktop, moved onto this phone's: by the
+   * smallest gap seen lately, which is the clock difference plus the quickest delivery.
+   */
+  private get viewVideo(): RemoteVideo | null {
+    const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
+    if (!video || this.clockSamples.length === 0) return video;
+    const at = Date.parse(video.at) + Math.min(...this.clockSamples);
+    return { ...video, at: new Date(at).toISOString() };
+  }
+
   /** The presented video for the controls: already where the last seek will put it. */
   get video(): RemoteVideo | null {
-    const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
+    const video = this.viewVideo;
     const seek = this.pendingSeek;
     if (!video || seek?.itemId !== video.itemId) return video;
     const { seconds, at } = seek;

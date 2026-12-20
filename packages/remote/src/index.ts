@@ -197,6 +197,8 @@ export async function buildRemoteView(
 ): Promise<RemoteView> {
   const live = session.live;
   const previous = session.presentingPreviousContent;
+  // On this computer's clock, also while it follows another: phones only know this one's.
+  const video = live?.video ? session.videoClock(live.video.itemId) : null;
   // The same items the coordinator's snapshot carries to other computers (plan M1.6).
   const items = session.isLive ? await session.snapshotItems() : [];
   return {
@@ -233,14 +235,14 @@ export async function buildRemoteView(
     editable: session.isLive,
     // The presented video item's clock, for the phone's control bar (M6.6).
     video:
-      session.isLive && live?.video && !previous
+      live && video && !previous
         ? {
-            itemId: live.video.itemId,
-            playing: live.video.playing,
-            position: live.video.position,
-            at: live.video.at,
-            durationSeconds: live.video.durationSeconds,
-            ...(live.video.captions !== undefined ? { captions: live.video.captions } : {}),
+            itemId: video.itemId,
+            playing: video.playing,
+            position: video.position,
+            at: video.at,
+            durationSeconds: video.durationSeconds,
+            ...(video.captions !== undefined ? { captions: video.captions } : {}),
             commandIds: live.appliedCommandIds.slice(-VIEW_COMMANDS),
           }
         : null,
@@ -932,15 +934,20 @@ export class RemoteHost {
   }
 
   /**
-   * The view as one phone is sent it: thumbnails from here for a phone that needs them, and
-   * the venue's name for a workspace with none, only on the venue network.
+   * The view as one phone is sent it now: thumbnails from here for a phone that needs them,
+   * and the venue's name for a workspace with none, only on the venue network.
    */
   private viewFor(view: RemoteView, connection: string): RemoteView {
     const fromHere =
       this.thumbnails && (this.thumbnails.everyone || this.link?.local?.(connection) === true);
     const workspaceName =
       view.workspaceName || (this.link?.local?.(connection) === true ? this.venueName() : '');
-    return { ...view, workspaceName, ...(fromHere ? { thumbnailVia: 'host' as const } : {}) };
+    return {
+      ...view,
+      sentAt: new Date(this.clock()).toISOString(),
+      workspaceName,
+      ...(fromHere ? { thumbnailVia: 'host' as const } : {}),
+    };
   }
 
   private scheduleView(): void {
