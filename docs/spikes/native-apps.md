@@ -1,8 +1,8 @@
 # Spike: native apps (M0)
 
 **Plan:** [native apps plan](../native-apps-plan.md), M0 and N34.
-**Status:** Apple devices done; Android waiting for a device. Begun on 23 November 2026 in the iOS 27.2 simulator (iPhone 17) and an Android 17 (API 37, arm64) emulator, with Xcode 27.2, Tauri CLI 2.12.1 and NDK r30. From 24 to 25 November everything for Apple was run on physical devices: an iPhone 13 Pro Max (iOS 27.2.1), an iPad mini (6th generation, iPadOS 26) and an iPad Pro (iPadOS 26.6), with an Apple TV and a USB-C monitor. The Android column still comes from the emulator only; a Pixel 9 or 10 (not an "a" model, which may lack USB-C video) is the planned test phone. On 25 November discovery and connections between the iPhone and a Windows 11 PC were tested with a small program that advertises and listens as the desktop does.
-**Code:** the local `native-apps-spike` branch. It is throwaway.
+**Status:** Apple devices done; on Android, the slideshow is done on a Pixel 11 ([M4.15a](#android-slideshow-m415a)) and the other device checks are still to run. Begun on 23 November 2026 in the iOS 27.2 simulator (iPhone 17) and an Android 17 (API 37, arm64) emulator, with Xcode 27.2, Tauri CLI 2.12.1 and NDK r30. From 24 to 25 November everything for Apple was run on physical devices: an iPhone 13 Pro Max (iOS 27.2.1), an iPad mini (6th generation, iPadOS 26) and an iPad Pro (iPadOS 26.6), with an Apple TV and a USB-C monitor. The Android column still comes from the emulator only; a Pixel 9 or 10 (not an "a" model, which may lack USB-C video) is the planned test phone. On 25 November discovery and connections between the iPhone and a Windows 11 PC were tested with a small program that advertises and listens as the desktop does.
+**Code:** the local `native-apps-spike` branch, and `android-output-spike` for M4.15a. Both are throwaway.
 
 ## Results
 
@@ -25,9 +25,9 @@
 | Universal link and App Link | Pass (iPhone, iPad) | Not run | Scanning `app.worship-q.com/j#…` with the Camera opened the app, which received the whole link, fragment included, through `tauri-plugin-deep-link` |
 | The same, with the phone offline | Pass (iPhone) | Not run | Airplane Mode with Wi-Fi off: the scan still opened the app with the link |
 | Slideshow on an external display over AirPlay | **Pass** (iPad, Apple TV) | Not run | The TV showed only the slideshow while the iPad kept the operator interface; slides followed instantly. Survived stopping and restarting mirroring, switching apps and locking; the slideshow stayed on the TV with the iPad locked. Needs the iOS 27 scene accessory and a tao fix, below |
-| Slideshow on a wired display (USB-C to HDMI) | **Pass** (iPad Pro, iPadOS 26.6) | Not run | A 2560×1440 monitor got the slideshow scene from the Info.plist declaration alone, with no scene accessory on iPadOS 26. White bands until the web views stopped insetting for the safe area. A website showed; YouTube showed only a black screen or the previous website on the first try, and played on the next build, with no YouTube change: retest. Turning Stage Manager on and off kept the slideshow on the display |
+| Slideshow on a wired display (USB-C to HDMI) | **Pass** (iPad Pro, iPadOS 26.6) | **Pass** (Pixel 11) | A 2560×1440 monitor got the slideshow scene from the Info.plist declaration alone, with no scene accessory on iPadOS 26. White bands until the web views stopped insetting for the safe area. A website showed; YouTube showed only a black screen or the previous website on the first try, and played on the next build, with no YouTube change: retest. Turning Stage Manager on and off kept the slideshow on the display |
 | Website and YouTube on the external display | **Pass** (iPad, Apple TV) | Not run | A website showed full screen on the TV; a YouTube item played with sound through the app's local video page, and play, pause and the other video controls on the iPad worked. A native `WKWebView` over the output window's web view (`output_mobile.rs`) |
-| Website and YouTube in Presenter Mode | **Pass** (iPad Pro) | Not run | The `output` window opened over the app on the device's own screen (scene lifecycle with multiple scenes off, so tao puts it in the main scene) showed slides, a website and a YouTube video. Swipes sent as Page Down and Page Up moved through slides and items; a tap showed an exit button. Closing the window on iOS leaves its label taken, so it is hidden and shown instead |
+| Website and YouTube in Presenter Mode | **Pass** (iPad Pro) | **Pass** (Pixel 11) | The `output` window opened over the app on the device's own screen (scene lifecycle with multiple scenes off, so tao puts it in the main scene) showed slides, a website and a YouTube video. Swipes sent as Page Down and Page Up moved through slides and items; a tap showed an exit button. Closing the window on iOS leaves its label taken, so it is hidden and shown instead |
 | Forcing Presenter Mode's orientation | iPhone: forced; iPad: lock only | Not run | iPhone 27.2.1: `supportedInterfaceOrientations` landscape plus `requestGeometryUpdate` turned it and held it. iPadOS 26.6: the request is ignored; iOS 26's `prefersInterfaceOrientationLocked` locks whichever orientation the iPad is in. N16 was revised to turn freely |
 | USB audio input chosen and captured in the web view | **Pass** (iPad Pro, iPadOS 26.6) | Not run | `enumerateDevices` listed the iPad microphone, two USB inputs and a webcam microphone by name; an AT2020USB+ opened with the desktop's constraints at 48 kHz and peaked at −7 dBFS |
 | Opus over WebRTC with the desktop's settings | **Pass** (iPad Pro to iPhone) | Not run | To a real listener on the Wi-Fi (row below), and in a local loopback: `audio/opus` with `minptime=10;useinbandfec=1;usedtx=0;maxaveragebitrate=64000`, 63 kbps, 99 packets a second |
@@ -115,6 +115,41 @@ Problems, as reported, with their causes where found.
   - **Tested:** joining the public server changes this computer's identifier, and `AudioShare` can keep the old one. With the shared `Listener` and the real `AudioShare`, and simulated connections, input and timers, a phone still played when it started listening after the change, was already listening, or asked while the offer was being prepared (its first request is lost, and it asks again). So this does not explain it.
   - **Found on the way, not fixed:** after the change, another computer is not told of the broadcast, as `publish` sends the old identifier again and `AudioHub` refuses it. It does not seem possible in the app today: a local workspace has one computer, and joining a church reloads the app.
   - **Not tested:** a real offline scan and approval, the whole join, the phone's connection to the computer, and real audio connections. If it comes up again, compare on devices: a new workspace that has joined the public server before going offline, and one that has not.
+
+## Android slideshow (M4.15a)
+
+On 1 January 2027, on a Pixel 11 (Android 17, WebView 159) with an LG 2560×1440 monitor by USB-C, from `main` at version 2.18.0. A test panel sent the real slideshow page slides, a website and a YouTube video. Two ways of drawing on the second display were compared:
+
+- **A, a Tauri window.** The `output` window in an activity of its own (`activity_name`), started on the chosen display with `setLaunchDisplayId`.
+- **B, `Presentation`.** Android's second-display window, with a plain web view on the localhost slideshow page the app already serves for OBS.
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| Presenter Mode, as a Tauri window over the app | **Pass** | Opened in about 30 ms with no system bars. Turned with the phone. Closed by Back and by the app, and opened again each time, unlike iOS, where the label stays taken |
+| A website and a YouTube video in Presenter Mode | **Pass** | A native web view over the slideshow's. The video played with sound. Swipes and taps reached the slideshow underneath |
+| Second display while **mirroring**, A | **Fail** | "Permission Denial": Android starts no activity on a mirroring display |
+| Second display while **mirroring**, B | **Pass** | Slides, a website and a YouTube video filled the monitor; the phone kept its controls |
+| Second display in **desktop mode**, A | Pass, not reliable | Filled the monitor twice. On a simulated display it once opened as a desktop window with a title bar |
+| Second display in **desktop mode**, B | **Pass** | As while mirroring. A slideshow already showing stayed when the monitor was clicked |
+| Going to the phone's home screen, B | **Pass** | The slideshow stayed on the monitor, the video playing |
+| Unplugging during a video, B | **Pass** | The app was told at once, the slideshow closed, the sound stopped, and the app carried on |
+| Video sound on the monitor | **Gap** | Played from the phone until the external display was chosen in the phone's sound output. Android had the monitor's output but left it off for all media. The choice was remembered after replugging |
+
+**N34: nothing reopens N1 for Android.** Presenter Mode uses A, and a second display uses B.
+
+For M4.15b:
+
+- **The covered page slows down.** Behind Presenter Mode the app's own page counts as hidden: its timers ran once a second, and once not for 32 seconds, which could make others think the coordinator had gone. Calling `onResume()` and `dispatchWindowVisibilityChanged(VISIBLE)` on its web view in the activity's `onStop` kept its 250 ms timer on time for 80 seconds. Going to the phone's home screen slows it too, as the plan accepts (N14).
+- **`Presentation` is refused while the focus is on the monitor** (`InvalidDisplayException`), as after a click on its desktop. A tap on the phone fixes it. The app should try again after one and say so, and destroy the web view it made for a failed attempt: the spike's played the video unseen.
+- **The display appears only after the phone's question** (mirror or desktop) is answered.
+- **Back on the app's own page closed the app and the slideshow.** It must not while presenting.
+- **Android can bring back a slideshow activity after the app was killed,** with no Tauri window behind it. It should finish itself when created from a saved state; the spike does this, but it was not tested on its own.
+- **Sound.** The app routes its own sound to the display, or says where to change it. The web view lists no output names without the microphone permission, so that is work for the native side.
+- **B is not a Tauri window,** so frames reach it through the localhost server, and keys, swipes and load failures need their own way back.
+- **Release builds refuse plain HTTP,** which the localhost pages use, and only debug builds allow it now. Localhost must be allowed in the network security configuration.
+- **A Thunderbolt 3 dock gave power and USB but no picture.** Straight to the monitor worked. Worth a line in the guide.
+
+Not tested: controls drawn above a website in Presenter Mode, casting over Wi-Fi, a USB-C to HDMI adapter, this device's own video files, and phones from other makers.
 
 ## Findings for the real build
 
