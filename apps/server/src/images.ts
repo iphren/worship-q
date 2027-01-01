@@ -6,6 +6,10 @@ import sharp, { type OutputInfo } from 'sharp';
 import { join } from 'node:path';
 import type { ConvertedDeck } from './decks/convert';
 
+// libvips otherwise keeps a GIF or WebP open after reading it, and Windows then refuses to
+// move or delete the file (EBUSY). Every upload has its own path, so nothing is read twice.
+sharp.cache({ files: 0 });
+
 /** Images over this many pixels are refused before decoding (M0.1). */
 export const MAX_IMAGE_PIXELS = 100_000_000;
 
