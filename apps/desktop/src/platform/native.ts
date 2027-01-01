@@ -84,6 +84,13 @@ export const native = {
   /** A chosen file's size in bytes; fails for a folder or a missing file. */
   fileSize: (path: string) => invoke<number>('file_size', { path }),
   /**
+   * Looks up pasted files, in order, each with a time limit, without reading their contents
+   * (media paste plan, M1.3, `src-tauri/src/pasted_files.rs`). On Windows a short path comes
+   * back long where it can be found.
+   */
+  checkPastedFiles: (paths: readonly string[]) =>
+    invoke<PastedFile[]>('check_pasted_files', { paths }),
+  /**
    * Sends a file to `/api/v1/<route>`, reporting progress, and returns the server's answer.
    * Fails with a code such as `too-large:<bytes>`, `cancelled` or `refused:<message>`.
    */
@@ -173,6 +180,25 @@ export const native = {
       throw new Error(String(error), { cause: error });
     }
   },
+  /**
+   * Saves a copied image as a PNG in the workspace's `pasted` folder (pasting media M2.1), when
+   * `clipboardFiles` found no files; null when there is no image. Fails with a
+   * `ClipboardError` or `PastedImageError` code.
+   */
+  clipboardImage: async () => {
+    try {
+      return await invoke<SavedImage | null>('clipboard_image');
+    } catch (error) {
+      throw new Error(String(error), { cause: error });
+    }
+  },
+  /**
+   * Removes a pasted image saved by `clipboardImage` once nothing needs it (M2.4). Only the
+   * app's own files in the workspace's `pasted` folder can be removed.
+   */
+  removePastedImage: (path: string) => invoke<void>('remove_pasted_image', { path }),
+  /** The URL to show a saved pasted image from; `clipboardImage` allowed only that file. */
+  pastedImageUrl: (path: string) => convertFileSrc(path),
   /** Applies an audio output to the slideshow window through its own script call (U24). */
   outputAudioSink: (sinkId: string) => invoke<void>('output_audio_sink', { sinkId }),
   /** Moves **Listen**'s element in the main window to the Monitor device (A11, L6). */
@@ -309,6 +335,29 @@ export interface CopiedFiles {
  */
 export type ClipboardError =
   'not-main' | 'unsupported' | 'blocked' | 'unreadable' | 'locked' | 'busy' | 'timed-out';
+
+/** A copied image saved as a PNG: its path, size in bytes, and size in pixels. */
+export interface SavedImage {
+  path: string;
+  bytes: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Why `clipboardImage` could not save an image, besides a `ClipboardError`: over 100 million
+ * pixels or too large to copy; damaged or in a form that cannot be read; or saving failed,
+ * as `failed:<reason>`.
+ */
+export type PastedImageError = 'image-too-large' | 'image-unreadable';
+
+/**
+ * What was found at a pasted path: a file and its size, a folder, nothing, or no answer in
+ * time from a slow or disconnected drive.
+ */
+export type PastedFile =
+  | { state: 'file'; path: string; bytes: number }
+  | { state: 'folder' | 'gone' | 'slow'; path: string };
 
 /** The native OBS link's status (`src-tauri/src/obs.rs`). */
 export interface ObsLinkStatus {

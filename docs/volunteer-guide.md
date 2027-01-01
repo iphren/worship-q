@@ -87,6 +87,20 @@ every computer of the workspace.
 - **Add them** from **Library → Media → Add media…**, with **Media…** next to the song search
   of a run sheet (added at the end), or by dragging files from Finder or Explorer onto a run
   sheet: a blue line shows where they will land. Several files at once are fine.
+- **Or copy and paste them.** Copy files in Finder or Explorer, then paste with ⌘V or Ctrl+V
+  anywhere on a run sheet you can edit, in the calendar or on **Present**, or in the library. A
+  window lists what will be added and where; nothing is added until you choose **Add**.
+  Files that cannot be added are greyed, with the reason. On a run sheet they go at the end;
+  in the library, **Add** opens the Media tab. **Cancel**, Escape, Space and Enter close it
+  and add nothing, so the slide never moves. If the files cannot be read, for example from a
+  drive that has been disconnected, a message suggests **Add media…** instead.
+- **Paste a screenshot or a copied image too.** Copy an image from a browser or an image
+  editor, or take a screenshot to the clipboard, then paste it the same way. The window shows
+  the image with a name such as "Pasted image 2026-12-08 10.42", which you can change: it
+  becomes the item's title and the name **Download original** gives. Choose **Add image** to
+  add it. If you copied files as well, the files are added instead. In a text field, an image
+  copied with text, such as Excel cells, pastes as text instead. A large image takes a few
+  seconds: the window says it is reading it, and **Cancel** works meanwhile.
 - **Two bars.** First a bar fills as the file is sent, with its percentage. Slides, PDFs and
   photos then show moving stripes while the server works on them. Videos are ready as soon as
   they are sent, or at once without a church server. In a run sheet the bars are on the item itself; in the library they

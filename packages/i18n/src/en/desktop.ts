@@ -635,6 +635,43 @@ export const desktop = {
 
   'settings.sampleLine1': 'Amazing grace, how sweet the sound',
   'settings.sampleLine2': 'That saved a wretch like me',
+  // Pasting copied files (media paste plan)
+  'paste.titleRunSheet': 'Add to the run sheet for {date}',
+  'paste.titleLibrary': 'Add to the library',
+  'paste.checking': 'Checking the copied files…',
+  'paste.failed': 'The copied files could not be checked: {message}',
+  'paste.nothingToAdd': 'None of these files can be added.',
+  'paste.unreadable.one':
+    '{count} copied file could not be read, so it is not listed. Use Add media to choose it.',
+  'paste.unreadable.other':
+    '{count} copied files could not be read, so they are not listed. Use Add media to choose them.',
+  'paste.add.one': 'Add {count} file',
+  'paste.add.other': 'Add {count} files',
+  'paste.addNone': 'Add files',
+  'paste.changed':
+    'Some files have changed since they were checked. Check the list again, then add them.',
+  'paste.cannotEdit': 'This run sheet can no longer be edited, so nothing was added.',
+  'paste.error.unreadable': 'The copied files could not be read. Use Add media to choose them.',
+  'paste.error.blocked':
+    'macOS is not letting Worship Q read the clipboard. Allow it in System Settings → Privacy & Security, or use Add media.',
+  'paste.error.locked':
+    'Another app is using the clipboard, so the copied files could not be read. Try again, or use Add media.',
+  'paste.error.slow':
+    'The copied files could not be read in time. Try again in a moment, or use Add media.',
+  'paste.imageName': 'Pasted image {date} {time}',
+  'paste.readingImage': 'Reading the copied image…',
+  'paste.imageNameLabel': 'Name',
+  'paste.imageNameEmpty': 'Type a name for the image.',
+  'paste.imageSize': '{width} × {height} pixels',
+  'paste.addImage': 'Add image',
+  'paste.error.imageTooLarge': 'The copied image is too large: it has more than 100 megapixels.',
+  'paste.error.imageUnreadable':
+    'The copied image could not be read. Save it as a file, then use Add media.',
+  'paste.error.imageFailed': 'The copied image could not be saved: {message}',
+  'paste.error.imageLocked':
+    'Another app is using the clipboard, so the copied image could not be read. Try again in a moment.',
+  'paste.error.imageSlow':
+    'The copied image could not be read in time. Try again, or save it as a file and use Add media.',
 
   // Media uploads (media uploads plan)
   'media.noun.slides': 'slide deck',
@@ -660,6 +697,9 @@ export const desktop = {
   'media.cannotPlay':
     'This computer cannot play this video. Export it as MP4 (H.264) and try again.',
   'media.fileGone': 'The file is no longer at {path}.',
+  'media.folder': 'This is a folder. Copy the files in it instead.',
+  'media.notReadable':
+    'This file could not be read in time. Its drive may be slow or disconnected.',
   'media.signIn':
     'This computer is no longer connected to your church’s server. Connect again in Settings.',
   'media.failed': 'Could not add the file: {message}',

@@ -34,6 +34,7 @@ import { VideoCopyState } from './VideoStatus';
 import { useScrollMemory } from '../lib/scrollMemory';
 import { useSearchShortcut } from '../lib/searchShortcut';
 import { Icon } from './Icon';
+import { usePastedFiles } from './MediaPaste';
 import { SongPeek } from './SongPeek';
 import { DeckBadge } from './DeckBadge';
 
@@ -315,6 +316,12 @@ export function RunSheetEditor(props: {
     [uploads.length],
   );
   const [message, setMessage] = useState<string | null>(null);
+  // Copied files pasted anywhere on the page go to the end of this run sheet (C1, C2).
+  const pasteDialog = usePastedFiles({
+    destination: { kind: 'runSheet', date },
+    canAdd: editable,
+    onMessage: setMessage,
+  });
   const [editingSong, setEditingSong] = useState<Song | null>(null);
   const [writingSong, setWritingSong] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -426,6 +433,7 @@ export function RunSheetEditor(props: {
 
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col gap-3">
+      {pasteDialog}
       {(message || notes.length > 0 || removed) && (
         <div className="space-y-1">
           {removed && (

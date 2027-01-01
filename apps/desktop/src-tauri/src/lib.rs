@@ -20,6 +20,8 @@ mod dev_restart;
 mod clipboard;
 mod device_name;
 mod files;
+mod pasted_files;
+mod pasted_image;
 // Its decision runs on Windows only; it is tested everywhere.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod firewall;
@@ -120,6 +122,8 @@ pub fn run() {
             fs::create_dir_all(dir.join(media::VIDEOS_DIR))?;
             app.asset_protocol_scope()
                 .allow_directory(dir.join(media::VIDEOS_DIR), true)?;
+            // Pasted images left from before: their uploads cannot be retried (M2.4).
+            pasted_image::clear(&pasted_image::pasted_dir(&dir));
             app.manage(db::AppData::open(dir)?);
             #[cfg(desktop)]
             {
@@ -129,6 +133,7 @@ pub fn run() {
             }
             app.manage(lan::Lan::new(app.handle().clone()));
             app.manage(media::Transfers::default());
+            app.manage(pasted_files::Checks::default());
             app.manage(power::Power::new());
             // One clipboard read at a time, kept here so a reload of the page cannot start another.
             #[cfg(target_os = "windows")]
@@ -238,6 +243,7 @@ pub fn run() {
             cloud::backup_before_join,
             cloud::computer_name,
             media::file_size,
+            pasted_files::check_pasted_files,
             media::upload_media,
             media::download_media,
             media::cancel_transfer,
@@ -260,6 +266,8 @@ pub fn run() {
             firewall::firewall_status,
             firewall::firewall_allow,
             clipboard::clipboard_files,
+            clipboard::clipboard_image,
+            pasted_image::remove_pasted_image,
             lan::lan_status,
             lan::lan_serve,
             lan::lan_stop_serving,

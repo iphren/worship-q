@@ -17,6 +17,7 @@ import {
 import { formatDate, t } from '@worship-q/i18n/desktop';
 import { PrivacyLink } from '../components/PrivacyLink';
 import { useFileDrop } from '../lib/fileDrop';
+import { usePastedFiles } from '../components/MediaPaste';
 import { useScrollMemory } from '../lib/scrollMemory';
 import { useSearchShortcut } from '../lib/searchShortcut';
 
@@ -91,6 +92,13 @@ export function SongsPage() {
         .then((refused) => setDropMessage(refusedMessage(refused)));
     },
   });
+  // Pasted files go to the library only; Add opens the Media tab, Cancel leaves it (C1).
+  const pasteDialog = usePastedFiles({
+    destination: { kind: 'library' },
+    canAdd: true,
+    onMessage: setDropMessage,
+    onAdded: () => setKind('media'),
+  });
 
   // A finished upload opens in the editor, unless another item has unsaved changes (U16).
   const uploads = useUploads();
@@ -136,6 +144,7 @@ export function SongsPage() {
 
   return (
     <div className="flex h-full min-h-0">
+      {pasteDialog}
       <aside className="flex w-52 shrink-0 flex-col gap-2 border-r border-slate-700 p-3">
         <div role="tablist" className="-mx-3 -mt-3 mb-1 flex border-b border-slate-700 px-1">
           {KINDS.map((key) => (
@@ -179,7 +188,8 @@ export function SongsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {kind === 'media' && (
+        {/* A paste's message shows on either tab. */}
+        {(kind === 'media' || dropMessage) && (
           <LibraryUploads message={dropMessage} onDismiss={() => setDropMessage(null)} />
         )}
         <ul ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-auto">

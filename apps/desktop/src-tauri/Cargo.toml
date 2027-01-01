@@ -43,8 +43,9 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 # OBS control: the obs-websocket authentication string (OBS control plan, M1.1).
 base64 = "0.22"
 # A slide's small copy for phones, made from its image when the desktop lacks it (native
-# apps M2.16). JPEG only: deck images are always JPEG.
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# apps M2.16), where deck images are always JPEG; and pasted images, read as PNG, TIFF on a
+# Mac or a bitmap on Windows, and saved as PNG (pasting media M2.1).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "bmp"] }
 
 # Phase 2. The system keychain for the device token (decision D23): Keychain on macOS and
 # iOS, Credential Manager on Windows. Android's is below.
@@ -59,17 +60,20 @@ tauri-plugin-updater = "2"
 
 # Windows: whether the firewall lets phones reach the venue network, and allowing it with
 # one administrator prompt (native apps M3.4), the default audio output's name
-# (audio_output.rs), what has the keyboard (keyboard.rs), and the paths of copied files
-# (clipboard.rs). Already in the build through Tauri, at the same version.
+# (audio_output.rs), what has the keyboard (keyboard.rs), the paths of copied files
+# (clipboard.rs) and their long names (pasted_files.rs). Already in the build through Tauri,
+# at the same version.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Devices_FunctionDiscovery",
   "Win32_Foundation",
   "Win32_Media_Audio",
   "Win32_NetworkManagement_WindowsFirewall",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",
+  "Win32_System_Memory",
   "Win32_System_Ole",
   "Win32_System_Threading",
   "Win32_System_Variant",
@@ -102,10 +106,6 @@ libc = "0.2"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 
-# clipboard.rs's tests make `CF_HDROP` blocks in memory, never on the clipboard.
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-windows = { version = "0.62", features = ["Win32_System_Memory"] }
-
 # bonjour.rs's tests run on macOS, which has the same calls.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 libc = "0.2"
@@ -114,6 +114,25 @@ libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
+
+# Pasted images are decoded and saved as PNGs (pasted_image.rs). Unoptimised, a 64-megapixel
+# one takes about 34 s in a development build instead of about 2.5 s, so these few crates are
+# optimised there too.
+[profile.dev.package]
+image = { opt-level = 3 }
+png = { opt-level = 3 }
+tiff = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+adler2 = { opt-level = 3 }
+weezl = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+bytemuck = { opt-level = 3 }
+moxcms = { opt-level = 3 }
+pxfm = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
 
 [profile.release]
 codegen-units = 1

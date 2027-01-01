@@ -25,6 +25,7 @@ import {
 import { UpdateBanner } from './components/UpdateBanner';
 import { VideoCleanupBanner } from './components/VideoCleanup';
 import { WorkspaceButton, useWorkspaceName } from './components/WorkspaceSwitcher';
+import { useMediaPaste } from './lib/mediaPaste';
 import { formatDateWithYear, t, type MessageKey } from '@worship-q/i18n/desktop';
 import { CalendarPage } from './pages/CalendarPage';
 import { PresentPage } from './pages/PresentPage';
@@ -100,6 +101,8 @@ function Shell({ booted }: { booted: Booted }) {
     }),
     [booted],
   );
+  // Copied files' names are never typed in the main window, on any page (C2).
+  useMediaPaste();
 
   return (
     <AppContext.Provider value={services}>

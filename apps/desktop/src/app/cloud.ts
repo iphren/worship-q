@@ -72,7 +72,13 @@ import { BibleClient, BibleRequestError, workspaceVersions, type BibleServer } f
 import { forgetToken, keychainAccount, protectToken } from './credentials';
 import { deckIdOf, originalSource, probeVideo } from './mediaFiles';
 import { mediaKindOf, mediaOffer, type MediaOffer } from './media';
-import { MediaUploads, type UploadDeps, type UploadTarget } from './uploads';
+import {
+  MediaUploads,
+  type QueueChecks,
+  type QueuedFile,
+  type UploadDeps,
+  type UploadTarget,
+} from './uploads';
 import { VideoCache, type VideoCacheDeps } from './videoCache';
 import { LanHost, LanTransport, type KnownPeer } from './lan';
 import { AudioListen } from './audioListen';
@@ -1246,19 +1252,59 @@ export class CloudController {
     };
   }
 
+  /** Why media cannot be added now, or null when it can (U19). */
+  mediaBlocked(): string | null {
+    const state = this.status_.state;
+    const connected = !!state?.deviceToken && !!state.joinedAt;
+    // Without a church server, videos stay here and decks go to the public server (P3, P4).
+    if (!connected && !this.usesPublicServer) return t('media.needsServer');
+    const offer = this.mediaOffer();
+    if (!offer) return t('media.needsServer');
+    if (!offer.decks && !offer.images && !offer.videos) return t('media.decksUnavailable');
+    return null;
+  }
+
+  /**
+   * Queues pasted files that were checked, without asking the server again: `pasteChecks`
+   * has just asked (media paste plan, M1.5, C7).
+   */
+  queuePasted(files: readonly QueuedFile[], target: UploadTarget): void {
+    this.uploads.add(files, target);
+  }
+
   /**
    * Queues files for uploading, after asking the server what it takes, so a limit changed
    * since this computer last asked is the one used (U2). Returns the files Worship Q cannot
    * show, which are left out.
    */
   async addMedia(paths: readonly string[], target: UploadTarget): Promise<string[]> {
+    await this.refreshOffer(paths);
+    return this.uploads.add(paths, target).refused;
+  }
+
+  /**
+   * What the queue would check pasted files against, after asking the server what it takes
+   * as `addMedia` does (media paste plan, M1.3).
+   */
+  async pasteChecks(paths: readonly string[]): Promise<QueueChecks> {
+    await this.refreshOffer(paths);
+    const deps = this.uploadDeps();
+    return {
+      platform: deps.platform,
+      offer: deps.offer(),
+      localVideos: deps.localVideos(),
+      connected: deps.credentials() !== null,
+    };
+  }
+
+  /** Asks the server what it takes now, so a limit changed since is the one used (U2). */
+  private async refreshOffer(paths: readonly string[]): Promise<void> {
     if (this.connected) {
       await this.recheckProtocol().catch(() => undefined);
     } else if (paths.some((path) => (mediaKindOf(path) ?? 'video') !== 'video')) {
       // Decks and images need the public server; a failure shows on each upload.
       await this.ensurePublic().catch(() => undefined);
     }
-    return this.uploads.add(paths, target).refused;
   }
 
   /** The dependencies of the upload queue, on this computer and its church server. */
@@ -1293,6 +1339,7 @@ export class CloudController {
       fileSize: native.fileSize,
       convertHeic: native.convertHeic,
       removeConverted: native.removeConverted,
+      removeTemporary: native.removePastedImage,
       probeVideo: async (path) => probeVideo(await native.mediaFileUrl(path)),
       upload: ({ server, token }, id, route, source, name, onProgress) =>
         native.uploadMedia(

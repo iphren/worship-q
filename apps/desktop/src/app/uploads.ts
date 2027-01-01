@@ -52,11 +52,21 @@ export type UploadStage =
   /** Ready: the song made or updated; `note` when it could not go where it was aimed. */
   | { kind: 'done'; songId: string | null; note?: string };
 
+/**
+ * A file to queue: its path, or its path and the name it is sent and titled by. A temporary
+ * one, a pasted image, is the queue's to remove once it can no longer be retried (M2.4).
+ */
+export type QueuedFile =
+  string | { readonly path: string; readonly name: string; readonly temporary?: boolean };
+
 export interface Upload {
   readonly id: string;
   /** The file chosen, as given. */
   readonly path: string;
+  /** The name it is sent under and titled by: the path's, or one chosen (M2.2). */
   readonly name: string;
+  /** A pasted image's file, the queue's to remove once it can no longer be retried (M2.4). */
+  readonly temporary?: boolean;
   readonly kind: MediaKind;
   readonly target: UploadTarget;
   readonly stage: UploadStage;
@@ -85,6 +95,8 @@ export interface UploadDeps {
   /** A JPEG made from a HEIC photo; fails with `unreadable` or `unsupported`. */
   convertHeic(path: string): Promise<string>;
   removeConverted(path: string): Promise<void>;
+  /** Removes a pasted image's file (`native.removePastedImage`). */
+  removeTemporary(path: string): Promise<void>;
   /** Reads a video's duration and size in a hidden player; fails when it cannot play it. */
   probeVideo(path: string): Promise<{ durationSeconds: number; width: number; height: number }>;
   /** Sends a file; returns the server's answer. Fails with the native core's codes. */
@@ -182,6 +194,45 @@ export function uploadMessage(
   }
 }
 
+/** What the queue's checks before sending depend on, besides the file itself. */
+export interface QueueChecks {
+  /** `macos`, `windows`, or another platform; HEIC is converted on macOS only (U25). */
+  platform: string;
+  offer: MediaOffer | null;
+  /** No church server: videos stay on this computer (public server discovery §5.1). */
+  localVideos: boolean;
+  /** A server to send to: the church's, or the public server once joined. */
+  connected: boolean;
+}
+
+/**
+ * Why the queue would refuse a file before sending it, or null when it would try. Used by the
+ * queue itself and by the paste check dialog (media paste plan, M1.3), so both say the same.
+ * `bytes` null leaves the size out. A HEIC photo on a Mac is not held to the image limit: its
+ * JPEG is, once converted. Only what can be known without reading the file is checked, so a
+ * video the computer cannot play still fails later.
+ */
+export function queueProblem(
+  kind: MediaKind,
+  path: string,
+  bytes: number | null,
+  checks: QueueChecks,
+): string | null {
+  if (kind === 'video' && checks.localVideos) return bytes === 0 ? t('media.empty') : null;
+  // Without a church server, decks and images need the public server, which could not be
+  // joined.
+  if (!checks.connected) {
+    return t(checks.localVideos ? 'media.publicUnreachable' : 'media.needsServer');
+  }
+  const offered = offerProblem(kind, checks.offer, checks.localVideos);
+  if (offered) return offered;
+  if (isHeic(path)) {
+    if (checks.platform !== 'macos') return t('media.heicWindows');
+    return bytes === 0 ? t('media.empty') : null;
+  }
+  return bytes === null ? null : sizeProblem(kind, bytes, checks.offer!.limits);
+}
+
 const routeOf = (kind: MediaKind) =>
   kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'decks';
 
@@ -213,24 +264,28 @@ export class MediaUploads {
 
   /**
    * Queues files for one target, in the order given. Files Worship Q cannot show are left
-   * out and returned, for one message naming them all.
+   * out and returned, for one message naming them all. A file is named by its path, unless
+   * it is given a name of its own, as a pasted image is (media paste M2.2).
    */
-  add(paths: readonly string[], target: UploadTarget): { added: Upload[]; refused: string[] } {
+  add(files: readonly QueuedFile[], target: UploadTarget): { added: Upload[]; refused: string[] } {
     const added: Upload[] = [];
     const refused: string[] = [];
-    for (const path of paths) {
+    for (const file of files) {
+      const { path, name, temporary } =
+        typeof file === 'string' ? { path: file, name: baseName(file), temporary: false } : file;
       const kind = mediaKindOf(path);
       if (!kind) {
-        refused.push(baseName(path));
+        refused.push(name);
         continue;
       }
       const upload: Upload = {
         id: this.deps.newId(),
         path,
-        name: baseName(path),
+        name,
         kind,
         target,
         stage: { kind: 'waiting' },
+        ...(temporary ? { temporary } : {}),
       };
       this.uploads = [...this.uploads, upload];
       added.push(upload);
@@ -280,14 +335,29 @@ export class MediaUploads {
   }
 
   private remove(id: string): void {
+    const upload = this.find(id);
     this.uploads = this.uploads.filter((upload) => upload.id !== id);
     this.cancelled.delete(id);
+    // Cancelled, or dismissed after failing: it can no longer be retried.
+    if (upload && upload.stage.kind !== 'done') this.letGo(upload);
     this.changed();
   }
 
   private set(id: string, stage: UploadStage): void {
     this.uploads = this.uploads.map((upload) => (upload.id === id ? { ...upload, stage } : upload));
+    if (stage.kind === 'done') {
+      const upload = this.find(id);
+      if (upload) this.letGo(upload);
+    }
     this.changed();
+  }
+
+  /**
+   * Removes a pasted image's file once its upload is done, cancelled or dismissed (M2.4). A
+   * file that cannot be removed is left for startup, and the upload is not failed for it.
+   */
+  private letGo(upload: Upload): void {
+    if (upload.temporary) void this.deps.removeTemporary(upload.path).catch(() => undefined);
   }
 
   private retarget(id: string, target: UploadTarget): void {
@@ -327,23 +397,20 @@ export class MediaUploads {
         return;
       }
       const credentials = this.deps.credentials();
-      // Without a church server, decks and images need the public server, which could not
-      // be joined.
-      if (!credentials) {
-        throw new Error(this.deps.localVideos() ? 'public-unreachable' : 'not-connected');
-      }
-      const offerProblemText = offerProblem(
-        upload.kind,
-        this.deps.offer(),
-        this.deps.localVideos(),
-      );
-      if (offerProblemText) throw new Refusal(offerProblemText);
+      // The size is checked below, once a HEIC photo has become a JPEG.
+      const early = queueProblem(upload.kind, upload.path, null, {
+        platform: this.deps.platform,
+        offer: this.deps.offer(),
+        localVideos: this.deps.localVideos(),
+        connected: credentials !== null,
+      });
+      if (early) throw new Refusal(early);
+      if (!credentials) throw new Error('not-connected');
       if (upload.target.kind === 'newVersion') await this.checkReplacement(upload);
 
       let source = upload.path;
       let name = upload.name;
       if (isHeic(upload.path)) {
-        if (this.deps.platform !== 'macos') throw new Refusal(t('media.heicWindows'));
         // Checked before converting too, so a file that was moved fails plainly.
         await this.deps.fileSize(upload.path);
         converted = await this.deps.convertHeic(upload.path);
