@@ -30,6 +30,7 @@ import {
 } from '@worship-q/live-state';
 import { buildPieces, type Piece } from '@worship-q/lyrics';
 import {
+  ClockGap,
   align,
   budgetFor,
   builtinBackground,
@@ -884,23 +885,14 @@ export class Session {
   }
 
   /**
-   * How far this computer's clock is ahead of the coordinator's, in milliseconds, learned
-   * from the changes it sends: the smallest gap seen lately, which is the clock difference
-   * plus the quickest delivery (§3.10). Zero until a change arrives, and while coordinating.
+   * How far this computer's clock is from the coordinator's, learned from its snapshots
+   * (§3.10). Not used while coordinating.
    */
-  private clockOffsetMs = 0;
-  private clockSamples: number[] = [];
-
-  private learnClock(sample: number): void {
-    if (!Number.isFinite(sample)) return;
-    this.clockSamples = [...this.clockSamples, sample].slice(-20);
-    this.clockOffsetMs = Math.min(...this.clockSamples);
-  }
+  private readonly clockGap = new ClockGap();
 
   /** A video clock taken by the coordinator, moved onto this computer's clock. */
   private localVideo(video: LiveState['video']): LiveState['video'] {
-    if (!video || !this.relay_ || this.clockOffsetMs === 0) return video;
-    return { ...video, at: new Date(Date.parse(video.at) + this.clockOffsetMs).toISOString() };
+    return video && this.relay_ ? this.clockGap.toHere(video) : video;
   }
 
   /** The presented video's playback as the coordinator has it, which the screens follow. */
@@ -1693,14 +1685,24 @@ export class Session {
     this.changed();
   }
 
-  /** Takes the coordinator's snapshot as the live state. */
-  applySnapshot(snapshot: LiveSnapshot): Promise<void> {
+  /**
+   * Takes the coordinator's snapshot as the live state. `sentAt` is when it was sent, by the
+   * coordinator's clock; absent from older ones.
+   */
+  applySnapshot(snapshot: LiveSnapshot, sentAt?: string): Promise<void> {
     return this.mutate(async () => {
       const before = this.live_;
-      // A change the coordinator just made tells how far its clock is from this one's.
-      if (before && snapshot.state.updatedAt !== before.updatedAt) {
-        this.learnClock(Date.parse(this.nowIso()) - Date.parse(snapshot.state.updatedAt));
-      }
+      // An older coordinator does not say when it sent this: a change made since its last
+      // snapshot was made just now. Its first one tells nothing, as its change may be old.
+      const last = this.snapshot_;
+      const { coordinatorId, state } = snapshot;
+      const changed =
+        last?.coordinatorId === coordinatorId && last.state.updatedAt !== state.updatedAt;
+      this.clockGap.learnFrom(
+        coordinatorId,
+        sentAt ?? (changed ? state.updatedAt : undefined),
+        Date.parse(this.nowIso()),
+      );
       this.snapshot_ = snapshot;
       if (before?.presented !== snapshot.state.presented) {
         const same =

@@ -1,10 +1,16 @@
 import { PROTOCOL_VERSION, type HostToRemote, type WorkspaceGrant } from '@worship-q/protocol';
 import { Session } from '@worship-q/session';
-import { createTestEnv, createTestStore, type NodeDriver } from '@worship-q/store/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createTestEnv,
+  createTestStore,
+  type NodeDriver,
+  type TestEnv,
+} from '@worship-q/store/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRemoteView, RemoteHost } from './index';
 
 let driver: NodeDriver;
+let env: TestEnv;
 let session: Session;
 let host: RemoteHost;
 let sent: { to: string | undefined; message: HostToRemote }[];
@@ -12,6 +18,7 @@ let sent: { to: string | undefined; message: HostToRemote }[];
 beforeEach(async () => {
   const test = await createTestStore(undefined, createTestEnv('2026-10-11T09:00:00.000Z'));
   driver = test.driver;
+  env = test.env;
   ({ session } = await Session.open(test.store, { now: () => test.env.date() }, 'UTC'));
   const a = await session.createSong({
     title: 'Amazing Grace',
@@ -425,6 +432,49 @@ describe('videos on phones (media uploads M5.5, M6.6)', () => {
       position: 0,
       durationSeconds: 90,
     });
+  });
+
+  it('says when each view was sent, so a phone can tell how far its clock is off', async () => {
+    let now = Date.parse('2026-10-11T09:00:00.000Z');
+    const timed = new RemoteHost(
+      session,
+      () => 'Sunday',
+      () => now,
+    );
+    host.dispose();
+    host = timed;
+    host.attach({ send: (to, message) => sent.push({ to, message }), drop: () => undefined });
+    await approved('p1');
+    const sentAt = () => {
+      const last = sent.filter((e) => e.message.type === 'view').at(-1)!.message;
+      return last.type === 'view' ? last.view.sentAt : undefined;
+    };
+    expect(sentAt()).toBe('2026-10-11T09:00:00.000Z');
+    now += 60_000;
+    await presentVideo();
+    await vi.waitFor(() => expect(sentAt()).toBe('2026-10-11T09:01:00.000Z'));
+  });
+
+  it.each([
+    ['ahead', 20_000],
+    ['behind', -20_000],
+  ])('gives phones the video on this computer’s clock when it is 20 s %s', async (_name, skew) => {
+    const itemId = await presentVideo();
+    const snapshot = async (revision: number) => ({
+      ...(await session.buildSnapshot('A'))!,
+      revision,
+    });
+    const follower = (
+      await Session.open(session.store, { now: () => new Date(env.date().getTime() + skew) }, 'UTC')
+    ).session;
+    follower.follow({ send: () => undefined });
+    await follower.applySnapshot(await snapshot(1));
+    env.advance(1000);
+    await session.videoPlay(true);
+    await follower.applySnapshot(await snapshot(2));
+    const { video: shown } = await buildRemoteView(follower, 'Church');
+    expect(shown).toMatchObject({ itemId, playing: true, position: 0 });
+    expect(Date.parse(shown!.at)).toBe(env.date().getTime() + skew);
   });
 
   it('offers captions only for a YouTube video, and applies a phone’s captions (protocol 11)', async () => {

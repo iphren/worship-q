@@ -18,6 +18,7 @@ import {
 import { Slide, YouTubePlayer, buildFrame, fontAvailable, missingFonts } from '@worship-q/renderer';
 import { useEffect, useMemo, useState } from 'react';
 import { t } from '@worship-q/i18n/output';
+import { SnapshotReader } from './snapshots';
 
 const RETRY_MS = [1000, 2000, 5000, 10000];
 const PING_MS = 15_000;
@@ -81,6 +82,7 @@ export function OutputPage() {
         };
         ws.send(JSON.stringify(hello));
       };
+      const snapshots = new SnapshotReader();
       let answered = true;
       const heartbeat = window.setInterval(() => {
         if (!answered) return lost();
@@ -99,7 +101,7 @@ export function OutputPage() {
             setState({ kind: 'ready' });
             return;
           case 'snapshot':
-            setSnapshot(message.snapshot);
+            setSnapshot(snapshots.read(message, Date.now()));
             return;
           case 'waiting':
             // The last snapshot stays on screen until a coordinator is back (M3.4 for pages).

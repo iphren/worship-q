@@ -368,6 +368,98 @@ describe('seeking a video before the desktop shows it', () => {
   });
 });
 
+describe('a video on a phone whose clock differs from the desktop’s', () => {
+  const DESKTOP = Date.parse('2026-12-20T10:00:00.000Z');
+  afterEach(() => void vi.useRealTimers());
+
+  /**
+   * A phone whose clock is `skew` ms ahead of the desktop's. `view` is sent by the desktop
+   * now, of a video started at 40 seconds when the test began, and arrives `delay` ms later.
+   */
+  function phone(skew: number) {
+    vi.useFakeTimers({ now: DESKTOP + skew });
+    const { connection, socket } = connect();
+    const view = (video: Record<string, unknown> = {}, delay = 0, to = socket) => {
+      const sentAt = new Date(Date.now() - skew).toISOString();
+      vi.advanceTimersByTime(delay);
+      to.receive({
+        type: 'view',
+        view: {
+          sentAt,
+          video: {
+            itemId: 'v1',
+            playing: true,
+            position: 40,
+            at: new Date(DESKTOP).toISOString(),
+            durationSeconds: 200,
+            commandIds: [],
+            ...video,
+          },
+        },
+      });
+    };
+    const shown = () => remoteVideoPosition(connection.video!, Date.now());
+    return { connection, socket, view, shown };
+  }
+
+  it.each([
+    ['20 s ahead', 20_000],
+    ['20 s behind', -20_000],
+    ['the same', 0],
+  ])('shows where it is with a clock %s, and jumps from there', (_name, skew) => {
+    const { connection, socket, view, shown } = phone(skew);
+    vi.advanceTimersByTime(5000);
+    view();
+    expect(shown()).toBeCloseTo(45);
+    vi.advanceTimersByTime(3000);
+    expect(shown()).toBeCloseTo(48);
+
+    connection.videoSeek({ by: 10 });
+    const seek = socket.sent.at(-1) as { id: string; command: { seconds: number } };
+    expect(seek.command.seconds).toBeCloseTo(58);
+    expect(shown()).toBeCloseTo(58);
+    // Still there once the desktop has made the seek, by its own clock.
+    const at = new Date(Date.now() - skew).toISOString();
+    view({ position: 58, at, commandIds: [seek.id] });
+    expect(shown()).toBeCloseTo(58);
+    connection.stop();
+  });
+
+  it('is not held back by one slow view', () => {
+    const { connection, view, shown } = phone(20_000);
+    view({}, 50);
+    view({}, 3000);
+    expect(shown()).toBeCloseTo(43.05, 1);
+    connection.stop();
+  });
+
+  it('learns the clock again from another desktop', () => {
+    const { connection, socket, view, shown } = phone(-20_000);
+    view();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    socket.close();
+    socket.onclose?.({});
+    vi.advanceTimersByTime(1000);
+    const again = FakeSocket.all.at(-1)!;
+    expect(again).not.toBe(socket);
+    again.opened();
+    again.receive({ type: 'approved', grant: 'g.1' });
+    // Until it sends a view, the last one is still right.
+    expect(shown()).toBeCloseTo(41);
+    // This one's clock is the phone's.
+    const now = new Date().toISOString();
+    again.receive({
+      type: 'view',
+      view: {
+        sentAt: now,
+        video: { itemId: 'v1', playing: true, position: 60, at: now, durationSeconds: 200 },
+      },
+    });
+    expect(shown()).toBeCloseTo(60);
+    connection.stop();
+  });
+});
+
 describe('a computer found but not reached (native apps M3.5)', () => {
   it('is said until an attempt opens, or ends another way', () => {
     vi.useFakeTimers();

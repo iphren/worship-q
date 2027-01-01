@@ -644,6 +644,11 @@ export interface RemoteSongResult {
 
 /** What a remote controller is shown of the live presentation. */
 export interface RemoteView {
+  /**
+   * When this view was sent, by the sending desktop's clock, so a phone can tell how far its
+   * own is from it; absent from older desktops.
+   */
+  sentAt?: string;
   workspaceName: string;
   status: 'live' | 'ended';
   date: string | null;
@@ -667,6 +672,7 @@ export interface RemoteView {
     playing: boolean;
     /** Seconds into the video at `at`. */
     position: number;
+    /** By the sending desktop's clock, as `sentAt` is. */
     at: string;
     durationSeconds: number;
     /** A YouTube video's captions (protocol 11): absent where they cannot be turned on. */
@@ -933,7 +939,15 @@ export type FollowerToCoordinator = z.infer<typeof FollowerToCoordinatorSchema>;
 
 /** From the coordinator to the workspace's other devices. */
 export const CoordinatorToFollowerSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('snapshot'), snapshot: LiveSnapshotSchema }),
+  z.object({
+    type: z.literal('snapshot'),
+    snapshot: LiveSnapshotSchema,
+    /**
+     * When it was sent, by the coordinator's clock, so whoever takes it can tell how far its
+     * own is from it; absent from older desktops.
+     */
+    sentAt: z.string().optional(),
+  }),
   z.object({
     type: z.literal('ack'),
     id: z.string(),
@@ -1143,7 +1157,7 @@ export type RelayToOutput =
   | { type: 'ready'; kind: OutputKind; look: OutputView['look'] }
   /** Nothing is live, or the coordinator is away; the last snapshot may be kept. */
   | { type: 'waiting' }
-  | { type: 'snapshot'; snapshot: LiveSnapshot }
+  | Extract<CoordinatorToFollower, { type: 'snapshot' }>
   | { type: 'pong' };
 
 /** A browser output link as Settings → Outputs lists it (D22). */

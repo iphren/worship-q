@@ -16,6 +16,7 @@
  */
 import {
   type AudioSignal,
+  ClockGap,
   MIN_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   type HostToRemote,
@@ -109,7 +110,10 @@ const PING_MS = 15_000;
 
 type RemoteVideo = NonNullable<RemoteView['video']>;
 
-/** Where a video is at `now`, in seconds: a playing one moves on, up to its end if known. */
+/**
+ * Where a video is at `now`, in seconds: a playing one moves on, up to its end if known. Its
+ * clock must be on this phone's, as `RemoteConnection.video` gives it.
+ */
 export function remoteVideoPosition(video: RemoteVideo, now: number): number {
   const elapsed = video.playing ? Math.max(0, (now - Date.parse(video.at)) / 1000) : 0;
   const position = video.position + elapsed;
@@ -150,6 +154,10 @@ export class RemoteConnection {
   private obsWatching = false;
   /** When the last view arrived, for OBS timers, which it gives as of sending. */
   viewReceivedAt = 0;
+  /** How far this phone's clock is from the desktop's, as the views of this connection say. */
+  private readonly clockGap = new ClockGap();
+  /** Let in since the last view: the next one may be from another desktop, with its own clock. */
+  private clockRelearn = false;
   private readonly imageListeners = new Set<() => void>();
   /** Live audio signals from the broadcaster, for this phone's **Listen** (M4.4). */
   private readonly audioListeners = new Set<(signal: AudioSignal) => void>();
@@ -363,6 +371,7 @@ export class RemoteConnection {
         this.store.setGrant(message.grant);
         // The invitation is used up; reconnecting, or reloading the page, uses the grant.
         this.invite = null;
+        this.clockRelearn = true;
         this.link.inviteUsed?.();
         this.attempt = 0;
         if (this.obsWatching)
@@ -381,6 +390,9 @@ export class RemoteConnection {
       case 'view':
         this.attempt = 0;
         this.viewReceivedAt = Date.now();
+        if (this.clockRelearn) this.clockGap.forget();
+        this.clockRelearn = false;
+        this.clockGap.learn(message.view.sentAt, this.viewReceivedAt);
         if (this.seekShown(message.view.video ?? null)) this.endSeek();
         return this.set({ kind: 'live', view: message.view });
       case 'searchResults':
@@ -607,9 +619,15 @@ export class RemoteConnection {
     return id;
   }
 
+  /** The view's video with its clock, taken by the desktop, moved onto this phone's. */
+  private get viewVideo(): RemoteVideo | null {
+    const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
+    return video && this.clockGap.toHere(video);
+  }
+
   /** The presented video for the controls: already where the last seek will put it. */
   get video(): RemoteVideo | null {
-    const video = (this.state_.kind === 'live' && this.state_.view?.video) || null;
+    const video = this.viewVideo;
     const seek = this.pendingSeek;
     if (!video || seek?.itemId !== video.itemId) return video;
     const { seconds, at } = seek;

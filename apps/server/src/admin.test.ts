@@ -477,6 +477,65 @@ describe('workspaces', () => {
   });
 });
 
+describe('the live view’s video when the presenting computer’s clock is off', () => {
+  it.each([
+    ['20 s ahead', 20_000],
+    ['20 s behind', -20_000],
+    ['the same', 0],
+  ])('is on the server’s clock with a clock %s', async (_name, skew) => {
+    const { app, instance, signIn, time } = await setup({ administrators: ['pat@example.org'] });
+    const { headers } = await signIn('pat@example.org');
+    const { workspace, code } = instance.createWorkspace('North');
+    instance.setCodesEnabled(workspace.id, true);
+    const { device, token } = instance.enroll(code, 'Projector')!;
+    /** The presenting computer's clock. */
+    const theirs = () => new Date(Date.parse(time.now()) + skew).toISOString();
+    const state = createLiveState('rs1', theirs());
+    const snapshot: LiveSnapshot = {
+      revision: 4,
+      coordinatorId: device.id,
+      state: {
+        ...state,
+        lastActiveAt: theirs(),
+        video: {
+          itemId: 'i1',
+          playing: true,
+          position: 40,
+          at: theirs(),
+          durationSeconds: 200,
+          resumeOnUnblank: false,
+        },
+      },
+      date: '2026-11-02',
+      items: [],
+      presented: null,
+      devices: [],
+    };
+    // Kept a moment after the video started.
+    time.advance(2000);
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/live',
+      headers: {
+        authorization: `Bearer ${token}`,
+        [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+      },
+      payload: { snapshot, grants: [], sentAt: theirs() },
+    });
+    expect(put.json()).toEqual({ stored: true });
+    time.advance(10_000);
+    const url = `/api/v1/admin/workspaces/${workspace.id}/live`;
+    const view = (await app.inject({ method: 'GET', url, headers })).json() as AdminLiveView;
+    if (!view.live) throw new Error('not live');
+    const video = view.snapshot.state.video!;
+    const elapsed = (Date.parse(time.now()) - Date.parse(video.at)) / 1000;
+    expect(video.position + elapsed).toBeCloseTo(52);
+    expect(view.sentAt).toBe(time.now());
+    // A computer that takes over is given it as it was kept.
+    expect(instance.getLive(workspace.id)!.snapshot.state.video!.at).toBe(snapshot.state.video!.at);
+  });
+});
+
 describe('live view drawing', () => {
   it('gives the outputs’ looks, the song’s background file and the workspace’s files', async () => {
     const { app, instance, signIn, time, dataDir } = await setup({

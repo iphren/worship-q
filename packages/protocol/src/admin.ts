@@ -145,7 +145,10 @@ export type AdminLiveView =
   | { live: false }
   | {
       live: true;
+      /** With the video's clock on the server's, as `sentAt` is. */
       snapshot: LiveSnapshot;
+      /** When the server answered; absent from older servers. */
+      sentAt?: string;
       coordinator: { deviceId: string; name: string | null; connected: boolean };
       /** When the snapshot last arrived. */
       updatedAt: string;
