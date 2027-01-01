@@ -1,7 +1,7 @@
 # Worship Q — Native Apps Task Breakdown
 
 **Drafted:** 26 November 2026
-**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device. **M4 and M5** are broken down together (§5, 30 November 2026), with a device check at the end of each; nothing of them is built, and their decisions marked P wait for the owner. **M6** is broken down (§7, 30 November 2026) in two parts, the first to start beside M4; nothing of it is built. M7 is to be broken down when M5 is close.
+**Status:** M0 done for Apple devices and Windows discovery, Android waiting for a device ([spike](spikes/native-apps.md)). M1 done: the router page is live and the desktop's router links are switched off until release. **M2 done** on the `m2-mobile-build` branch for Apple devices: M2.1–M2.18, with the device checks (M2.15) passed on an iPhone and an iPad on 28 November 2026 ([results](spikes/native-apps.md#m2-device-checks-m215)); the Android phone's checks wait for the device. **M3 done** (§4) for Apple devices and Windows, merged on 30 November 2026 ([iphren/worship-q#64](https://github.com/iphren/worship-q/pull/64)): M3.1–M3.7, with the device checks (M3.7) run on the iPhone, the iPad, the Mac and the Windows PC on 30 November 2026 ([results](spikes/native-apps.md#m3-device-checks-m37)), all six passing, some when repeated after fixes, and the remaining questions closed without further investigation; the Android phone's checks wait for the device. **M4 and M5** are broken down together (§5, 30 November 2026), with a device check at the end of each; nothing of them is built, and their decisions were agreed by the owner on 1 January 2027, B5 with a change. **M6** is broken down (§7, 30 November 2026) in two parts, the first to start beside M4; nothing of it is built. M7 is to be broken down when M5 is close.
 **Source:** the [native apps plan](native-apps-plan.md), the [spike results](spikes/native-apps.md), and the code at version 2.15.0 (protocol version 11); §5 from version 2.17.1.
 
 ## 1. How to read this
@@ -190,9 +190,9 @@ Broken down together on 30 November 2026, from the code at version 2.17.1 (proto
 11. **Waiting recordings are kept in IndexedDB.** `RecordQueue` writes through a `RecordStorage` interface whose only implementation is the web view's, with a 500 MB limit that iOS cannot measure (spike).
 12. **Nothing restarts the device's LAN server when the app returns to the screen.** The spike found the listening socket dead after a suspension, and the advertisement gone.
 
-### Decisions for M4 and M5 (proposed)
+### Decisions for M4 and M5
 
-Those marked **P** are proposed here and wait for the owner.
+Those marked **P** were proposed here. The owner agreed them all on 1 January 2027, B5 with a change: phones and tablets keep keyboard shortcuts.
 
 | # | Decision |
 | --- | --- |
@@ -200,12 +200,12 @@ Those marked **P** are proposed here and wait for the owner.
 | B2 | **P.** One list, two stores. Operator workspaces are folders in the registry, as on the desktop; remote-control entries stay in the list file (A4). The home screen shows both, labelled **Remote control**, **Operator** or **On this device**. The app makes no workspace folder until **New local workspace** or a pairing asks for one. |
 | B3 | **P.** The live screen is the shared `PhoneApp` over an operator source, at every size (N19). The source makes its view with `buildRemoteView` from the device's own session and applies commands as the coordinator applies a phone's, through the coordinator when this device follows, with no invitation, approval or grant. The parts M2.18 left out for a remote control are added for an operator: Go live and ending, the date, new songs and media, pinned items, and the output. |
 | B4 | **P.** Calendar, Songs and Settings are the desktop's pages in the same `AppContext`, with a narrow layout added below 760 points. They are not written again in `packages/phone`. The desktop's layouts at its own sizes do not change, checked by its tests and a before-and-after look. |
-| B5 | **P.** Settings on a phone or tablet leave out OBS, the overlay page and output links for OBS, keyboard shortcuts, the workspace list (it is the home screen) and updates. They keep language, typography, backgrounds, live audio, the church connection, viewer mode, connected devices and backup. |
+| B5 | **P, changed.** Settings on a phone or tablet leave out OBS, the overlay page and output links for OBS, the workspace list (it is the home screen) and updates. They keep language, typography, backgrounds, live audio, the church connection, viewer mode, connected devices, backup and keyboard shortcuts, for a tablet or phone used with a keyboard. **Changed by the owner on 1 January 2027:** the proposal left out keyboard shortcuts. |
 | B6 | **P.** The mobile output answers the commands `OutputController` already calls. It reports two displays: **This device** (Presenter Mode) and the external display while one is connected. `OutputController` and the frames it sends do not change. |
 | B7 | **P.** The `tao` fix for naming a second screen is carried as a patch in the repository and reported upstream; the patch goes when a release has the fix. |
 | B8 | **Agreed 30 November 2026.** Android's output is spiked first of all (M4.15a), before any other M4 work, in the emulator with a simulated second display. It is the one open question that could reopen the framework for a platform, and it is cheap to answer. If Presenter Mode or the external display cannot be drawn there, N34 reopens N1 for Android, and the owner decides before M4 goes on. |
 | B9 | **P.** Removing a local workspace from a phone offers **Export backup** first, then deletes it. The desktop's hidden copy in `removed-workspaces/` is not kept: nobody can reach that folder on a phone. |
-| B10 | **P, beyond the plan.** **Restore from backup** is offered on phones too. The core already has it, and without it a backup from a lost phone restores only on a computer. Say if it should wait. |
+| B10 | **P, beyond the plan.** **Restore from backup** is offered on phones too, in M4. The core already has it, and without it a backup from a lost phone restores only on a computer. |
 | B11 | **P.** On phones and tablets waiting recordings are kept as files through the Rust core, behind the existing `RecordStorage` interface, with the same 500 MB limit counted from the files. The desktop keeps IndexedDB. |
 | B12 | **P.** On phones and tablets a recording ends when the app leaves the screen and a new one starts on return, so each file is whole and lines up with the clock (R5, R16). |
 | B13 | **P.** `mobile` in the capabilities is `'phone'` or `'tablet'`, from the platform (the iPad idiom; Android's smallest width of 600 dp or more), not from the window's size. |
@@ -408,7 +408,7 @@ Rules: the desktop's layouts do not change; nothing a phone cannot do is offered
 
 - The layout is narrow at 759 points wide and the desktop's at 760, and on the desktop it is the desktop's at every size its window can have.
 - An operator's pages are Present, Calendar, Songs and Settings; a viewer's are Present and Settings; a remote control's is Present.
-- The Settings sections for iOS and for Android have no OBS, overlay links, keyboard shortcuts, workspace list or updates; for macOS and Windows the list is exactly today's.
+- The Settings sections for iOS and for Android have no OBS, overlay links, workspace list or updates, and do have keyboard shortcuts (B5); for macOS and Windows the list is exactly today's.
 - The capabilities a phone announces have `obs` false, so no device asks it to control OBS.
 - Moving a run sheet item up, down, to the top and to the end, and removing one, are functions the buttons call, with the edges covered: the first item up, the last down, the only item.
 - A song with unsaved changes: changing page, going back to the list and an arriving invitation each ask first; with no changes none asks.
