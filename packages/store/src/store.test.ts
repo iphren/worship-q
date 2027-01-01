@@ -304,7 +304,10 @@ describe('songs', () => {
       await store.createSong(workspaceId, { title: '恩典之路', lyrics: '' });
       await store.createSong(workspaceId, { title: '恩点', lyrics: '' });
       await store.createSong(workspaceId, { title: '感谢', lyrics: '是你的恩典' });
-      expect(await search('恩典')).toEqual(['恩典之路', '恩点', 'Amazing Grace', '感谢']);
+      const found = await search('恩典');
+      expect(found.slice(0, 2)).toEqual(['恩典之路', '恩点']);
+      // Both match in the lyrics, so they go by title, in the order of the computer's language.
+      expect(found.slice(2).sort()).toEqual(['Amazing Grace', '感谢']);
     });
 
     it('reads 祢 and 祂 as 你 and 他', async () => {

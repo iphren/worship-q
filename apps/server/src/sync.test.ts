@@ -661,7 +661,10 @@ describe('importing the legacy lyrics service', () => {
     await home.session.createSong({ title: 'Sample', lyrics: 'x' });
     await home.connect(code, 'replace');
 
-    const songs = await home.store.listSongs(home.session.workspace.id);
+    // Titles are listed in the order of the computer's language; here, always the same.
+    const songs = (await home.store.listSongs(home.session.workspace.id)).sort((a, b) =>
+      a.title < b.title ? -1 : 1,
+    );
     expect(songs.map((s) => [s.title, s.author, s.ccli])).toEqual([
       ['Song 2', '游智婷, 陳麒安', null],
       ['世界真光', 'Tim Hughes', '3217555'],
