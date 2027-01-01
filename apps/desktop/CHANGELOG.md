@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.19.0](https://github.com/iphren/worship-q/compare/v2.18.0...v2.19.0) (2027-01-01)
+
+
+### Features
+
+* **desktop:** paste copied files and images ([#71](https://github.com/iphren/worship-q/issues/71)) ([c44e97b](https://github.com/iphren/worship-q/commit/c44e97b1ed0313756a788fabed1c6e556c83d17e))
+
+
+### Bug Fixes
+
+* keep a video in step on a laptop joining late and in the admin preview ([a52b900](https://github.com/iphren/worship-q/commit/a52b900dd6b27683613ee4bbdcf191480c6af0da))
+* **output:** play a video in step when the page's clock is off ([0818862](https://github.com/iphren/worship-q/commit/08188629953677cdb723c201be557a2e1108dea3))
+* **phone:** show a video where it is when the phone's clock is off ([cb20a84](https://github.com/iphren/worship-q/commit/cb20a8483585290f66a2d20d98244340a78763f5))
+* **server:** accept GIF and WebP uploads on Windows ([#70](https://github.com/iphren/worship-q/issues/70)) ([0ec2bf6](https://github.com/iphren/worship-q/commit/0ec2bf6b130386ed0410a94a8926b045cb1d6c88))
+
 ## [2.18.0](https://github.com/iphren/worship-q/compare/v2.17.2...v2.18.0) (2026-12-11)
 
 
