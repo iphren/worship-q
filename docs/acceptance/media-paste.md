@@ -1,6 +1,6 @@
 # Pasting Media — Acceptance record
 
-**Date:** started 4 December 2026, for M1 (copied files), and 8 December 2026 for M2 (copied images). Tried on Windows on 1 January 2027. Open: some cases were not tested.  
+**Date:** started 4 December 2026, for M1 (copied files), and 8 December 2026 for M2 (copied images). Tried on Windows on 1 January 2027. Merged the same day (#71), with some cases not tested.  
 **Source:** [Pasting Media Task Breakdown](../media-paste-task-breakdown.md), §4.3.
 
 Results by hand are the project owner's reports, case by case as the steps asked, with what was seen only as they described it, from a development build on a Mac unless a row
@@ -13,11 +13,11 @@ packaged build has been tried yet, and the rows below say what else was not test
 | Task | Status | Evidence |
 | --- | --- | --- |
 | M1.1 clipboard reader | Merged (#67) | Rust tests on both systems; by hand from the developer tools on both (see the breakdown) |
-| M1.2 paste listener | Built, not merged | 33 unit tests. Mac, by hand: copied files typed nothing in a field or on the page; text and Excel cells pasted as usual. Windows, by hand: passed, below |
-| M1.3 preparing the list | Built, not merged | Unit tests and Mac Rust tests pass. Its Windows tests passed on their first run, 1 January 2027 |
-| M1.4 check dialog | Built, not merged | Unit tests for the counts, the label and when **Add** is enabled |
-| M1.5 Add | Built, not merged | Unit tests for §4.2 |
-| M1.6 pages | Built, not merged | Mac, by hand: the dialog opens and adds on the calendar, on Present and in the library; nothing happens in viewer mode. A first try found the dialog missing on run sheets, fixed in `3a30bb5` |
+| M1.2 paste listener | Merged (#71) | 33 unit tests. Mac, by hand: copied files typed nothing in a field or on the page; text and Excel cells pasted as usual. Windows, by hand: passed, below |
+| M1.3 preparing the list | Merged (#71) | Unit tests and Mac Rust tests pass. Its Windows tests passed on their first run, 1 January 2027 |
+| M1.4 check dialog | Merged (#71) | Unit tests for the counts, the label and when **Add** is enabled |
+| M1.5 Add | Merged (#71) | Unit tests for §4.2 |
+| M1.6 pages | Merged (#71) | Mac, by hand: the dialog opens and adds on the calendar, on Present and in the library; nothing happens in viewer mode. A first try found the dialog missing on run sheets, fixed in `3a30bb5` |
 | M1.7 guides and walkthrough | Guides updated in all three languages; walked through on both systems in development builds, with some cases not tested | Below |
 
 ## Walkthrough (§4.3)
@@ -59,10 +59,10 @@ The image choices M0.3 left open are proposed in the breakdown, under **Starting
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| M2.1 reading and saving images | Built, not merged | Rust tests and Mac tests on private pasteboards pass. Its Windows tests passed on their first run, 1 January 2027 |
-| M2.2 the chosen name | Built, not merged | Unit tests for the names in the breakdown, **Try again**, and files added by their path |
-| M2.3 thumbnail, name and paste rule | Built, not merged | Unit tests for images with and without text or HTML, in and outside fields, errors, late results and when **Add image** is enabled |
-| M2.4 removing temporary PNGs | Built, not merged | Unit tests for every ending; Rust tests for what may be deleted and startup |
+| M2.1 reading and saving images | Merged (#71) | Rust tests and Mac tests on private pasteboards pass. Its Windows tests passed on their first run, 1 January 2027 |
+| M2.2 the chosen name | Merged (#71) | Unit tests for the names in the breakdown, **Try again**, and files added by their path |
+| M2.3 thumbnail, name and paste rule | Merged (#71) | Unit tests for images with and without text or HTML, in and outside fields, errors, late results and when **Add image** is enabled |
+| M2.4 removing temporary PNGs | Merged (#71) | Unit tests for every ending; Rust tests for what may be deleted and startup |
 | M2.5 guides and walkthrough | Guides updated in all three languages; Mac walkthrough passed on 13 December, after two changes; Windows walkthrough passed on 1 January 2027, with some cases not tested | Below |
 
 ## Automatic checks on Windows
