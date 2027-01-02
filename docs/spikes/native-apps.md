@@ -1,7 +1,7 @@
 # Spike: native apps (M0)
 
 **Plan:** [native apps plan](../native-apps-plan.md), M0 and N34.
-**Status:** Apple devices done; on Android, the slideshow is done on a Pixel 11 ([M4.15a](#android-slideshow-m415a)) and the other device checks are still to run. Begun on 23 November 2026 in the iOS 27.2 simulator (iPhone 17) and an Android 17 (API 37, arm64) emulator, with Xcode 27.2, Tauri CLI 2.12.1 and NDK r30. From 24 to 25 November everything for Apple was run on physical devices: an iPhone 13 Pro Max (iOS 27.2.1), an iPad mini (6th generation, iPadOS 26) and an iPad Pro (iPadOS 26.6), with an Apple TV and a USB-C monitor. The Android column still comes from the emulator only; a Pixel 9 or 10 (not an "a" model, which may lack USB-C video) is the planned test phone. On 25 November discovery and connections between the iPhone and a Windows 11 PC were tested with a small program that advertises and listens as the desktop does.
+**Status:** Apple devices done; on Android, on a Pixel 11, the slideshow is done ([M4.15a](#android-slideshow-m415a)) and the remote control was checked with a local workspace, with [gaps to fix](#android-device-checks-m215-m37); a church workspace is still to check. Begun on 23 November 2026 in the iOS 27.2 simulator (iPhone 17) and an Android 17 (API 37, arm64) emulator, with Xcode 27.2, Tauri CLI 2.12.1 and NDK r30. From 24 to 25 November everything for Apple was run on physical devices: an iPhone 13 Pro Max (iOS 27.2.1), an iPad mini (6th generation, iPadOS 26) and an iPad Pro (iPadOS 26.6), with an Apple TV and a USB-C monitor. The Android column still comes from the emulator only; a Pixel 9 or 10 (not an "a" model, which may lack USB-C video) is the planned test phone. On 25 November discovery and connections between the iPhone and a Windows 11 PC were tested with a small program that advertises and listens as the desktop does.
 **Code:** the local `native-apps-spike` branch, and `android-output-spike` for M4.15a. Both are throwaway.
 
 ## Results
@@ -15,15 +15,15 @@
 | A wrong fingerprint is refused | Pass | Pass | "certificate fingerprint mismatch" |
 | App **serves** the LAN and a Mac connects | Pass | Pass | Through host loopback or `adb forward`, not Wi-Fi |
 | Server answers a phone's hello, refuses a bad device token | Pass | Pass | |
-| App connects to a Mac over Wi-Fi, pinned | Pass (iPhone, iPad) | Not run | Reply received; a wrong fingerprint refused with "certificate fingerprint mismatch" |
+| App connects to a Mac over Wi-Fi, pinned | Pass (iPhone, iPad) | Pass (Pixel 11), once the permission was granted by hand | Reply received; a wrong fingerprint refused with "certificate fingerprint mismatch" |
 | A Mac connects to the app's LAN server over Wi-Fi | Pass (iPhone, iPad) | Not run | Phone hello answered, bad device token rejected |
-| mDNS browse and advertise | Pass (iPhone, iPad; system Bonjour) | Not run | `mdns-sd` failed: nothing found in 8 seconds and the Mac never saw the phone. Through the system's Bonjour (`bonjour.rs`), the Mac saw the phone within a second, and the phone found the Mac with its fingerprint, port and Wi-Fi address, then connected to it pinned |
+| mDNS browse and advertise | Pass (iPhone, iPad; system Bonjour) | Browse: **gap** (Pixel 11), stops after two minutes; advertise not run | `mdns-sd` failed: nothing found in 8 seconds and the Mac never saw the phone. Through the system's Bonjour (`bonjour.rs`), the Mac saw the phone within a second, and the phone found the Mac with its fingerprint, port and Wi-Fi address, then connected to it pinned |
 | iOS Bonjour with the desktop's `mdns-sd` | Pass (iPhone, Mac) | | A program advertising exactly as `lan.rs` does on the desktop (`mdns-sd` 0.12.0, host `<device>.local.`, automatic addresses): the iPhone found it within its 8-second browse, got the Mac's Wi-Fi IPv4 address and the fingerprint from TXT, and connected pinned; `mdns-sd` on the Mac found the iPhone's Bonjour advertisement with its IPv4 address |
 | iOS Bonjour with `mdns-sd` on Windows | Pass (iPhone, Windows 11) | | The same program built for Windows: the iPhone found the PC with its Wi-Fi address, and the PC found the iPhone and the Mac and connected to both. Connections **into** the PC depend on the firewall, below |
 | Windows firewall on the desktop's LAN port | **Gap** (Windows 11) | | Windows' first-run prompt has only Allow and Cancel, and Allow made inbound rules (TCP and UDP) for the **current network type only**, Public here. On Public, the Mac connected in. Switched to Private, Windows asked nothing and blocked connections in, while the PC's announcements still went out, so others listed a computer they could not reach. An inbound allow rule for Private and Public, added from an administrator PowerShell, fixed it, but only after the program restarted its listening socket |
 | How soon serving is suspended in the background | Measured (iPhone) | Not run | A Mac probed the app every 5 seconds over Wi-Fi. Switching apps: down 10 to 17 seconds later. Locking: down 10 to 15 seconds later. Back within 5 seconds of returning, after 30 seconds, 1 minute and 5 minutes away, but **only once the app restarted its server itself** |
 | Universal link and App Link | Pass (iPhone, iPad) | Not run | Scanning `app.worship-q.com/j#…` with the Camera opened the app, which received the whole link, fragment included, through `tauri-plugin-deep-link` |
-| The same, with the phone offline | Pass (iPhone) | Not run | Airplane Mode with Wi-Fi off: the scan still opened the app with the link |
+| The same, with the phone offline | Pass (iPhone) | Pass (Pixel 11), mobile data off | Airplane Mode with Wi-Fi off: the scan still opened the app with the link |
 | Slideshow on an external display over AirPlay | **Pass** (iPad, Apple TV) | Not run | The TV showed only the slideshow while the iPad kept the operator interface; slides followed instantly. Survived stopping and restarting mirroring, switching apps and locking; the slideshow stayed on the TV with the iPad locked. Needs the iOS 27 scene accessory and a tao fix, below |
 | Slideshow on a wired display (USB-C to HDMI) | **Pass** (iPad Pro, iPadOS 26.6) | **Pass** (Pixel 11) | A 2560×1440 monitor got the slideshow scene from the Info.plist declaration alone, with no scene accessory on iPadOS 26. White bands until the web views stopped insetting for the safe area. A website showed; YouTube showed only a black screen or the previous website on the first try, and played on the next build, with no YouTube change: retest. Turning Stage Manager on and off kept the slideshow on the display |
 | Website and YouTube on the external display | **Pass** (iPad, Apple TV) | Not run | A website showed full screen on the TV; a YouTube item played with sound through the app's local video page, and play, pause and the other video controls on the iPad worked. A native `WKWebView` over the output window's web view (`output_mobile.rs`) |
@@ -32,7 +32,7 @@
 | USB audio input chosen and captured in the web view | **Pass** (iPad Pro, iPadOS 26.6) | Not run | `enumerateDevices` listed the iPad microphone, two USB inputs and a webcam microphone by name; an AT2020USB+ opened with the desktop's constraints at 48 kHz and peaked at −7 dBFS |
 | Opus over WebRTC with the desktop's settings | **Pass** (iPad Pro to iPhone) | Not run | To a real listener on the Wi-Fi (row below), and in a local loopback: `audio/opus` with `minptime=10;useinbandfec=1;usedtx=0;maxaveragebitrate=64000`, 63 kbps, 99 packets a second |
 | Broadcasting with the screen locked or the app in the background | **Stops** (iPad Pro) | Not run | The track is muted the moment the app is hidden and unmuted on return, as N28 expects ("while on screen") |
-| Listening with the screen locked | **Pass** (iPhone, iOS 27.2.1) | Not run | With `UIBackgroundModes` `audio`, an iPhone listening over WebRTC to the iPad Pro's AT2020USB+ (signalling relayed by the Mac) kept receiving 100 packets and 48,000 samples a second through 41 seconds locked and 25 seconds in another app: no packets lost, 17 ms concealed in all, jitter buffer 33 to 42 ms. Playback through a plain `<audio>` element, as on the desktop |
+| Listening with the screen locked | **Pass** (iPhone, iOS 27.2.1) | **Fail** (Pixel 11), stops in seconds | With `UIBackgroundModes` `audio`, an iPhone listening over WebRTC to the iPad Pro's AT2020USB+ (signalling relayed by the Mac) kept receiving 100 packets and 48,000 samples a second through 41 seconds locked and 25 seconds in another app: no packets lost, 17 ms concealed in all, jitter buffer 33 to 42 ms. Playback through a plain `<audio>` element, as on the desktop |
 | Recording: format and chunks | **Pass** (iPad Pro) | Not run | `MediaRecorder` with a five-second timeslice gave MP4 with AAC, 48 kHz stereo, about 61 kbps; chunks appended in order play from start to end (ffprobe). WebM with Opus is also offered on iPadOS 26 |
 | Recording across locking and switching apps | **Pauses** (iPad Pro) | Not run | The recorder kept its state and resumed on return, so one file of 55 seconds covered 1 minute 41 of wall time with the 50 seconds away cut out. See the row below |
 | Recording chunks surviving the app being killed | **Pass** (iPad Pro) | Not run | Five chunks stored in IndexedDB as Blobs were all there after `SIGKILL` and a relaunch, read back at full size, and joined into a 23.9-second file that plays with its sound. `navigator.storage.persist()` answered false; the quota offered was 10.3 GB. 500 MB of test Blobs were accepted in about a second, but `estimate()` kept reporting about 0 MB used, so the fill was not proven by reading back |
@@ -55,7 +55,7 @@ On 28 November 2026, with the `m2-mobile-build` branch (version 2.16.0) on an iP
 | The iPad on its side and upright | Pass | The desktop's live screen on its side (M2.18), the phone's column upright |
 | Adding a device with no internet | Not possible yet | The desktop shows no QR code without the internet; invitations from a workspace with no internet are M3 (N29) |
 
-The Android phone's checks wait for the device.
+The Android phone's checks are [below](#android-device-checks-m215-m37).
 
 ## M3 device checks (M3.7)
 
@@ -115,6 +115,32 @@ Problems, as reported, with their causes where found.
   - **Tested:** joining the public server changes this computer's identifier, and `AudioShare` can keep the old one. With the shared `Listener` and the real `AudioShare`, and simulated connections, input and timers, a phone still played when it started listening after the change, was already listening, or asked while the offer was being prepared (its first request is lost, and it asks again). So this does not explain it.
   - **Found on the way, not fixed:** after the change, another computer is not told of the broadcast, as `publish` sends the old identifier again and `AudioHub` refuses it. It does not seem possible in the app today: a local workspace has one computer, and joining a church reloads the app.
   - **Not tested:** a real offline scan and approval, the whole join, the phone's connection to the computer, and real audio connections. If it comes up again, compare on devices: a new workspace that has joined the public server before going offline, and one that has not.
+
+## Android device checks (M2.15, M3.7)
+
+On 1 and 2 January 2027, with a debug build of `main` at version 2.19.0 on a Pixel 11 (Android 17), controlling a Mac (2.19.0) with a local workspace that has used the public server. "No internet" means the router's internet cable unplugged, or its internet blocked at the router before it. The local network permission was granted by hand (below).
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| First scan in the app, naming, approval, changing slides | Pass | The phone's name was filled in; slides changed at once; the Mac listed it as **On this network** |
+| Asking for the local network permission | **Fail** | Problem 1 |
+| Listening with the phone locked | **Fail** | Problem 2. Sound came back by itself after unlocking |
+| No internet, mobile data on: a connection already open | Pass | |
+| No internet, mobile data on: connecting again, or a first scan | **Fail** | Problem 3 |
+| No internet, mobile data off: a first scan, slides, pictures, adding a song, listening with the screen on | Pass | |
+| No internet, mobile data off: reopening the app, scanning again in the app, scanning with the phone's camera | Pass | No new approval for a second scan |
+| Changing to another router with both apps open | **Fail** | Problems 4 and 5 |
+| A church workspace, and the lead moving to the Windows PC | Not run | |
+
+Problems found, each with its task in the [breakdown](../native-apps-task-breakdown.md#found-later):
+
+1. **The app never asks for Android's local network permission** (M3.11). It is declared but not requested. Without it the phone finds no computer and each connection times out after 5 seconds. Granted while the app was open, connecting worked at once (27 ms), but the search found nothing until the app restarted. With internet, the public server should hide this.
+2. **Android cuts off a locked phone that is listening** (M3.12). Its log shows the app's network blocked in the background, and the app frozen about a minute later. Nothing tells Android that it is playing audio.
+3. **With mobile data on, the phone cannot reach the computer once Android gives up on the Wi-Fi** (M3.13). A minute after the internet went, Android made mobile data its default network. The search still found the Mac, but new connections timed out, also after the app restarted and after the workspace was removed and scanned again. The app said only that the presenting computer is not connected.
+4. **The phone's search stops finding computers after about two minutes** (M3.8), on any network.
+5. **The Mac keeps sending out its old address** after its network changes (M3.8).
+6. **The list stays in edit mode** after a scan (M3.9). Not only on Android.
+7. **The Mac once did not notice that the internet had gone** (M3.10), and did when this was repeated. Cause not known.
 
 ## Android slideshow (M4.15a)
 
